@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#171717</item>
+        <item name="android:windowSplashScreenBackground">#171717</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nobad_launcher</item>
+        <item name="android:statusBarColor">#171717</item>
+        <item name="android:navigationBarColor">#171717</item>
+    </style>
+</resources>
