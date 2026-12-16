@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   for (final width in [360.0, 800.0, 1280.0]) {
-    testWidgets('editorial shell and transport at ${width.toInt()}px', (
+    testWidgets('compact shell and transport at ${width.toInt()}px', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -14,8 +14,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(Crate(Agent()));
       await tester.pumpAndSettle();
-      final editorial = find.byKey(const ValueKey('discover-editorial'));
+      final editorial = find.byKey(const ValueKey('browse-start'));
       expect(editorial, findsOneWidget);
+      expect(
+        tester.getSize(editorial).height,
+        lessThanOrEqualTo(width < 720 ? 112 : 80),
+      );
+      expect(find.byKey(const ValueKey('discover-editorial')), findsNothing);
       expect(
         Theme.of(tester.element(editorial)).colorScheme.surface,
         const Color(0xff121212),
@@ -40,6 +45,29 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Back to music'), findsOneWidget);
       }
+      expect(tester.takeException(), isNull);
+    });
+    testWidgets('first visible browse row is compact at $width', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 780);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final a = Agent();
+      for (var i = 0; i < 6; i++) {
+        final t = song('Fixture Artist $i', 'Fixture Track $i');
+        a.web[id(t)] = t;
+      }
+      await tester.pumpWidget(Crate(a));
+      await tester.pumpAndSettle();
+      final row = find.byKey(ValueKey(id(a.mix().first))).first;
+      expect(row, findsOneWidget);
+      expect(tester.getTopLeft(row).dy, lessThan(180));
+      expect(
+        tester.getSize(row).height,
+        lessThanOrEqualTo(width < 720 ? 52 : 49),
+      );
       expect(tester.takeException(), isNull);
     });
   }

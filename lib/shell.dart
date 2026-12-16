@@ -8,106 +8,84 @@ extension _Shell on _HomeState {
     });
   }
 
-  Widget hero(bool wide) => ValueListenableBuilder<int>(
-    valueListenable: playback,
-    builder: (context, _, _) {
-      final current = studio.currentState?.now;
-      final colors = Theme.of(context).colorScheme;
-      final pitch = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget browseStart() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      key: const ValueKey('browse-start'),
+      padding: const EdgeInsets.only(top: 5, bottom: 4),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
         children: [
-          Text(
-            'LISTENING ROOM',
-            style: TextStyle(
-              color: colors.primary,
-              letterSpacing: 2.2,
-              fontWeight: FontWeight.w800,
-              fontSize: 11,
+          TextButton.icon(
+            onPressed: busy ? null : () => catalogDialog(),
+            icon: const Icon(Icons.search_rounded, size: 17),
+            label: const Text('Search catalog'),
+            style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
+          ),
+          TextButton.icon(
+            onPressed: busy ? null : importFiles,
+            icon: const Icon(Icons.file_upload_outlined, size: 17),
+            label: const Text('Import history'),
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onSurfaceVariant,
             ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            a.history.isEmpty && a.votes.isEmpty
-                ? 'Find your next listen'
-                : 'Made for your rotation',
-            style: TextStyle(
-              fontSize: wide ? 44 : 31,
-              height: 1.04,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.5,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Explore the catalog or bring your own listening history.',
-            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 15),
-          ),
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: busy ? null : () => catalogDialog(),
-                icon: const Icon(Icons.search_rounded),
-                label: const Text('Search catalog'),
-              ),
-              TextButton.icon(
-                onPressed: busy ? null : importFiles,
-                icon: const Icon(Icons.file_upload_outlined),
-                label: const Text('Import history'),
-              ),
-            ],
           ),
         ],
-      );
-      final cover = current != null && artworkProvider(current) != null
-          ? AspectRatio(
-              aspectRatio: 1,
-              child: TrackArtwork(current, radius: 12),
-            )
-          : null;
-      return DecoratedBox(
-        key: const ValueKey('discover-editorial'),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainer,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: colors.outlineVariant),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(wide ? 27 : 18),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              if (cover == null) return pitch;
-              if (box.maxWidth >= 500) {
-                return Row(
-                  children: [
-                    Expanded(child: pitch),
-                    const SizedBox(width: 22),
-                    SizedBox(width: 170, child: cover),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      ),
+    );
+  }
+
+  Widget browseShelf(List<Data> results, bool wide) {
+    final tracks = results
+        .where((t) => artworkProvider(t) != null)
+        .take(6)
+        .toList();
+    if (tracks.isEmpty) return const SizedBox.shrink();
+    final side = wide ? 111.0 : 106.0;
+    return SizedBox(
+      key: const ValueKey('artwork-shelf'),
+      height: side + 29,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: tracks.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 11),
+        itemBuilder: (context, index) {
+          final track = tracks[index];
+          return SizedBox(
+            width: side,
+            child: InkWell(
+              onTap: () =>
+                  redraw(() => search.text = track['title'].toString()),
+              borderRadius: BorderRadius.circular(7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 260),
-                    child: cover,
+                  SizedBox.square(
+                    dimension: side,
+                    child: TrackArtwork(track, radius: 7),
                   ),
-                  const SizedBox(height: 18),
-                  pitch,
+                  const SizedBox(height: 4),
+                  Text(
+                    track['title'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ],
-              );
-            },
-          ),
-        ),
-      );
-    },
-  );
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   Widget section(String title, Widget action) => Padding(
-    padding: const EdgeInsets.only(top: 16, bottom: 9),
+    padding: const EdgeInsets.only(top: 6, bottom: 3),
     child: Row(
       children: [
         Expanded(
@@ -160,7 +138,7 @@ extension _Shell on _HomeState {
           onTap: fn,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
-            height: 48,
+            height: 42,
             padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
@@ -205,7 +183,7 @@ extension _Shell on _HomeState {
       ),
     );
     return SizedBox(
-      width: collapsed ? 76 : 205,
+      width: collapsed ? 72 : 188,
       child: Glass(
         radius: 25,
         opacity: .032,
@@ -286,17 +264,17 @@ extension _Shell on _HomeState {
       'Studio',
     ][page];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Row(
         children: [
-          if (!wide) ...[const BrandMark(width: 46), const SizedBox(width: 8)],
+          if (!wide) ...[const BrandMark(width: 34), const SizedBox(width: 8)],
           if (wide || page > 1)
             Expanded(
               child: Text(
                 title,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 27,
+                  fontSize: 22,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -1,
                 ),
@@ -307,11 +285,11 @@ extension _Shell on _HomeState {
               flex: wide ? 2 : 1,
               fit: FlexFit.tight,
               child: Glass(
-                radius: 25,
-                opacity: .065,
-                blur: 8,
+                radius: 10,
+                opacity: .04,
+                blur: 0,
                 child: SizedBox(
-                  height: 48,
+                  height: 42,
                   child: TextField(
                     controller: search,
                     onChanged: (_) => redraw(() {}),
@@ -342,8 +320,8 @@ extension _Shell on _HomeState {
           const SizedBox(width: 10),
           Glass(
             radius: 40,
-            tint: const Color(0xffb795ff),
-            opacity: .13,
+            blur: 0,
+            opacity: .035,
             child: !wide
                 ? IconButton(
                     tooltip: 'Ask $musicName',
@@ -387,9 +365,17 @@ extension _Shell on _HomeState {
         ListView.builder(
           key: ValueKey(page),
           padding: const EdgeInsets.only(bottom: 22),
-          itemCount: top.length + (page <= 1 ? visible.length : 0),
-          itemBuilder: (_, i) =>
-              i < top.length ? top[i] : track(visible[i - top.length], wide),
+          itemCount:
+              top.length +
+              (page <= 1 ? visible.length : 0) +
+              (page == 0 && search.text.isEmpty && a.web.isEmpty ? 1 : 0),
+          itemBuilder: (_, i) {
+            if (i < top.length) return top[i];
+            final trackIndex = i - top.length;
+            return trackIndex < visible.length
+                ? track(visible[trackIndex], wide)
+                : radioPanel();
+          },
         ),
         Studio(db, rate, a, playback, () => go(0), key: studio),
       ],
@@ -432,10 +418,10 @@ extension _Shell on _HomeState {
               SafeArea(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                    wide ? 16 : 14,
-                    wide ? 17 : 10,
-                    wide ? 16 : 14,
-                    wide ? 14 : 0,
+                    wide ? 12 : 10,
+                    wide ? 9 : 4,
+                    wide ? 12 : 10,
+                    wide ? 8 : 0,
                   ),
                   child: Column(
                     children: [
@@ -445,7 +431,7 @@ extension _Shell on _HomeState {
                           children: [
                             if (wide) ...[
                               sidebar(compact),
-                              const SizedBox(width: 22),
+                              const SizedBox(width: 14),
                             ],
                             Expanded(
                               child: Column(
@@ -456,25 +442,29 @@ extension _Shell on _HomeState {
                                 ],
                               ),
                             ),
-                            if (right) ...[
-                              const SizedBox(width: 22),
-                              SizedBox(
-                                width: (size.width * .24).clamp(275.0, 340.0),
-                                child: SingleChildScrollView(
-                                  child: ValueListenableBuilder(
-                                    valueListenable: playback,
-                                    builder: (_, value, child) => NowDeck(
-                                      studio.currentState,
-                                      () => go(4),
+                            if (right)
+                              ValueListenableBuilder(
+                                valueListenable: playback,
+                                builder: (_, _, _) {
+                                  final player = studio.currentState;
+                                  if (player?.now == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(left: 14),
+                                    child: SizedBox(
+                                      width: 250,
+                                      child: SingleChildScrollView(
+                                        child: NowDeck(player, () => go(4)),
+                                      ),
                                     ),
-                                  ),
-                                ),
+                                  );
+                                },
                               ),
-                            ],
                           ],
                         ),
                       ),
-                      if (wide) const SizedBox(height: 10),
+                      if (wide) const SizedBox(height: 5),
                       mini(desktop: wide),
                       if (!wide)
                         Padding(

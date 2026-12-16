@@ -1186,121 +1186,139 @@ class _HomeState extends State<Home> {
       if (t['arm'] != null) t['arm'],
       if (t['count'] != null) "${t['count']} plays",
     ].join('  ·  ');
-    return Container(
-      key: ValueKey(k),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0x22a393cd))),
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: Size.square(wide ? 42 : 48),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+          iconSize: 19,
+        ),
       ),
-      child: Row(
-        children: [
-          SizedBox.square(dimension: wide ? 51 : 43, child: TrackArtwork(t)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t['title'],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+      child: Container(
+        key: ValueKey(k),
+        padding: EdgeInsets.symmetric(vertical: wide ? 0 : 1),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant
+                  .withValues(alpha: .40),
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            SizedBox.square(dimension: wide ? 34 : 39, child: TrackArtwork(t)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t['title'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.1,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                Text(
-                  detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      height: 1.1,
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ),
+            if (catalogLink != null && wide)
+              IconButton(
+                tooltip: 'Open in Apple Music',
+                onPressed: () => open(catalogLink),
+                icon: const Icon(Icons.play_circle_outline_rounded),
+              ),
+            if (rating == null) ...[
+              IconButton(
+                tooltip: 'Like',
+                onPressed: () => vote(true),
+                icon: const Icon(Icons.favorite_border),
+              ),
+              IconButton(
+                tooltip: 'Skip',
+                onPressed: () => vote(false),
+                icon: const Icon(Icons.close),
+              ),
+            ] else
+              IconButton(
+                tooltip: 'Undo rating',
+                onPressed: () => undoRating(t),
+                icon: const Icon(Icons.undo),
+              ),
+            PopupMenuButton<String>(
+              tooltip: 'Listen or discover',
+              icon: const Icon(Icons.more_horiz),
+              onSelected: (s) {
+                if (s == 'Play in Apple Music' && catalogLink != null) {
+                  open(catalogLink);
+                  return;
+                }
+                if (s == 'Add to playlist') {
+                  savePlaylistTrack(t);
+                  return;
+                }
+                if (s == 'Save to Favorites') {
+                  db?.bookmark(t);
+                  message('Saved to Favorites');
+                  return;
+                }
+                if (s == 'Similar artists') {
+                  rabbit(t);
+                  return;
+                }
+                if (s == 'Why this track?') {
+                  message(t['why'] ?? 'From your library');
+                  return;
+                }
+                if (s == 'Find more') {
+                  dig(t['artist']);
+                  return;
+                }
+                if (s == 'Play on Spotify') {
+                  open(
+                    spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
+                        Uri.https('open.spotify.com', '/search/$q'),
+                  );
+                } else if (s == 'Play on YouTube') {
+                  final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
+                  if (url == null) {
+                    task(() => chooseYouTube(q));
+                  } else {
+                    open(url);
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                for (final s in [
+                  'Play on Spotify',
+                  'Play on YouTube',
+                  if (catalogLink != null) 'Play in Apple Music',
+                  'Find more',
+                  'Why this track?',
+                  'Similar artists',
+                  'Save to Favorites',
+                  'Add to playlist',
+                ])
+                  PopupMenuItem(value: s, child: Text(s)),
               ],
             ),
-          ),
-          if (catalogLink != null && wide)
-            IconButton(
-              tooltip: 'Open in Apple Music',
-              onPressed: () => open(catalogLink),
-              icon: const Icon(Icons.play_circle_outline_rounded),
-            ),
-          if (rating == null) ...[
-            IconButton(
-              tooltip: 'Like',
-              onPressed: () => vote(true),
-              icon: const Icon(Icons.favorite_border),
-            ),
-            IconButton(
-              tooltip: 'Skip',
-              onPressed: () => vote(false),
-              icon: const Icon(Icons.close),
-            ),
-          ] else
-            IconButton(
-              tooltip: 'Undo rating',
-              onPressed: () => undoRating(t),
-              icon: const Icon(Icons.undo),
-            ),
-          PopupMenuButton<String>(
-            tooltip: 'Listen or discover',
-            icon: const Icon(Icons.more_horiz),
-            onSelected: (s) {
-              if (s == 'Play in Apple Music' && catalogLink != null) {
-                open(catalogLink);
-                return;
-              }
-              if (s == 'Add to playlist') {
-                savePlaylistTrack(t);
-                return;
-              }
-              if (s == 'Save to Favorites') {
-                db?.bookmark(t);
-                message('Saved to Favorites');
-                return;
-              }
-              if (s == 'Similar artists') {
-                rabbit(t);
-                return;
-              }
-              if (s == 'Why this track?') {
-                message(t['why'] ?? 'From your library');
-                return;
-              }
-              if (s == 'Find more') {
-                dig(t['artist']);
-                return;
-              }
-              if (s == 'Play on Spotify') {
-                open(
-                  spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
-                      Uri.https('open.spotify.com', '/search/$q'),
-                );
-              } else if (s == 'Play on YouTube') {
-                final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
-                if (url == null) {
-                  task(() => chooseYouTube(q));
-                } else {
-                  open(url);
-                }
-              }
-            },
-            itemBuilder: (_) => [
-              for (final s in [
-                'Play on Spotify',
-                'Play on YouTube',
-                if (catalogLink != null) 'Play in Apple Music',
-                'Find more',
-                'Why this track?',
-                'Similar artists',
-                'Save to Favorites',
-                'Add to playlist',
-              ])
-                PopupMenuItem(value: s, child: Text(s)),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1397,7 +1415,8 @@ class _HomeState extends State<Home> {
         .toList();
     final top = <Widget>[
       if (page == 0 && query.isEmpty) ...[
-        if (a.web.isEmpty) hero(wide),
+        if (a.web.isEmpty && mix.isEmpty) browseStart(),
+        if (visible.isNotEmpty) browseShelf(visible, wide),
         if (studio.currentState?.songs.isNotEmpty == true && a.web.isEmpty) ...[
           section(
             'On this device',
@@ -1432,7 +1451,7 @@ class _HomeState extends State<Home> {
           icon: const Icon(Icons.travel_explore_rounded),
           label: Text('Search online for "${search.text}"'),
         ),
-      if (page == 0 && query.isEmpty && a.web.isEmpty) radioPanel(),
+
       if (page == 1)
         Wrap(
           children: [

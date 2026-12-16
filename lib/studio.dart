@@ -1313,7 +1313,7 @@ class StudioState extends State<Studio> {
           ? null
           : () => deck?.seek(Duration(milliseconds: max(0, l.ms - offset))),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
         child: Text.rich(
           TextSpan(
             children: current && l.words.isNotEmpty
@@ -1331,8 +1331,8 @@ class StudioState extends State<Studio> {
                 : [TextSpan(text: l.text)],
           ),
           style: TextStyle(
-            fontSize: current ? 27 : 19,
-            height: 1.27,
+            fontSize: current ? 20 : 15,
+            height: 1.25,
             color: current ? scheme.onSurface : scheme.onSurfaceVariant,
             fontWeight: current ? FontWeight.w800 : FontWeight.w500,
           ),
@@ -1348,11 +1348,11 @@ class StudioState extends State<Studio> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final controls = <Widget>[
-      Text('Your session', style: theme.textTheme.headlineSmall),
-      const SizedBox(height: 12),
+      Text('Session', style: theme.textTheme.titleMedium),
+      const SizedBox(height: 4),
       Wrap(
-        spacing: 12,
-        runSpacing: 6,
+        spacing: 8,
+        runSpacing: 3,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           FilledButton.icon(
@@ -1389,9 +1389,9 @@ class StudioState extends State<Studio> {
       if (note != '') Text(note),
       if (mode == 'Party')
         Text('Tap a ballot to vote · ${ballots.length} guest votes'),
-      const SizedBox(height: 12),
+      const SizedBox(height: 4),
       Wrap(
-        spacing: 8,
+        spacing: 6,
         children: [
           for (int i = 0; i < 3; i++)
             ChoiceChip(
@@ -1402,17 +1402,19 @@ class StudioState extends State<Studio> {
             ),
         ],
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 6),
       if (section == 0) ...[
-        Text('Up next', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 10),
+        Text('Up next', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
         if (q.isEmpty) const Text('Choose another track or add more files.'),
         for (final t in q)
           ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+            dense: true,
+            minTileHeight: 48,
+            contentPadding: EdgeInsets.zero,
             leading: SizedBox.square(
-              dimension: 49,
-              child: TrackArtwork(t, radius: 11),
+              dimension: 34,
+              child: TrackArtwork(t, radius: 5),
             ),
             title: Text(
               t['title'],
@@ -1442,8 +1444,8 @@ class StudioState extends State<Studio> {
         ],
       ],
       if (section == 2) ...[
-        Text('Lyrics', style: theme.textTheme.titleLarge),
-        const SizedBox(height: 8),
+        Text('Lyrics', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
         if (now == null)
           Text(
             'Play a track to see its lyrics.',
@@ -1614,22 +1616,27 @@ class StudioState extends State<Studio> {
     return LayoutBuilder(
       builder: (_, box) {
         final wide = box.maxWidth >= 800;
-        final main = NowDeck(this, widget.collapse, full: true);
+        final main = NowDeck(
+          this,
+          widget.collapse,
+          full: true,
+          artExtent: wide ? 232 : 168,
+        );
         if (!wide) {
           return ListView(
             padding: const EdgeInsets.only(bottom: 24),
-            children: [main, const SizedBox(height: 18), ...controls],
+            children: [main, const Divider(height: 16), ...controls],
           );
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(flex: 10, child: SingleChildScrollView(child: main)),
-            const SizedBox(width: 20),
+            const SizedBox(width: 12),
             Expanded(
-              flex: 11,
+              flex: 13,
               child: Container(
-                padding: const EdgeInsets.fromLTRB(24, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(14, 4, 8, 12),
                 decoration: BoxDecoration(
                   border: Border(
                     left: BorderSide(color: scheme.outlineVariant),

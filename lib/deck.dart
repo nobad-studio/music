@@ -4,7 +4,14 @@ class NowDeck extends StatelessWidget {
   final StudioState? player;
   final VoidCallback expand;
   final bool full;
-  const NowDeck(this.player, this.expand, {this.full = false, super.key});
+  final double? artExtent;
+  const NowDeck(
+    this.player,
+    this.expand, {
+    this.full = false,
+    this.artExtent,
+    super.key,
+  });
   @override
   Widget build(BuildContext c) {
     final s = player;
@@ -14,35 +21,44 @@ class NowDeck extends StatelessWidget {
     final quiet = scheme.onSurfaceVariant;
     final surface = scheme.surface;
     if (t == null) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: BorderRadius.circular(22),
-        ),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.graphic_eq_rounded, size: 30, color: accent),
-            const SizedBox(height: 18),
-            const Text(
-              'Nothing playing',
-              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+            Row(
+              children: [
+                Icon(Icons.graphic_eq_rounded, size: 20, color: accent),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Nothing playing',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               'Add a track to start listening.',
-              style: TextStyle(color: quiet),
+              style: TextStyle(color: quiet, fontSize: 13),
             ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: s?.files,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add audio'),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: s?.files,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add audio'),
+                ),
+                if (full)
+                  TextButton(
+                    onPressed: expand,
+                    child: const Text('Back to music'),
+                  ),
+              ],
             ),
-            if (full)
-              TextButton(onPressed: expand, child: const Text('Back to music')),
           ],
         ),
       );
@@ -60,18 +76,18 @@ class NowDeck extends StatelessWidget {
       maxLines: full ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        fontSize: full ? 30 : 21,
+        fontSize: full ? 20 : 16,
         fontWeight: FontWeight.w700,
-        letterSpacing: -.7,
+        letterSpacing: -.25,
       ),
     );
     final reduceMotion = MediaQuery.disableAnimationsOf(c);
     return Container(
       decoration: BoxDecoration(
         color: full ? null : surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(12),
       ),
-      padding: EdgeInsets.all(full ? 4 : 14),
+      padding: EdgeInsets.symmetric(horizontal: full ? 0 : 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -86,7 +102,7 @@ class NowDeck extends StatelessWidget {
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 11,
-                    letterSpacing: 2,
+                    letterSpacing: 1,
                   ),
                 ),
               ),
@@ -103,16 +119,18 @@ class NowDeck extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 2),
           Align(
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: full ? 430 : 220),
+              constraints: BoxConstraints(
+                maxWidth: artExtent ?? (full ? 168 : 112),
+              ),
               child: AspectRatio(
                 aspectRatio: 1,
                 child: GestureDetector(
                   onTap: expand,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(full ? 19 : 12),
+                    borderRadius: BorderRadius.circular(full ? 10 : 7),
                     child: AnimatedSwitcher(
                       duration: reduceMotion
                           ? Duration.zero
@@ -127,7 +145,7 @@ class NowDeck extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 19),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
@@ -156,7 +174,7 @@ class NowDeck extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 2),
           LayoutBuilder(
             builder: (_, box) {
               void seek(double x) =>
@@ -195,12 +213,16 @@ class NowDeck extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Center(
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
+          LayoutBuilder(
+            builder: (_, box) {
+              final transportStyle = IconButton.styleFrom(
+                fixedSize: const Size.square(48),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+              );
+              final buttons = <Widget>[
                 IconButton(
+                  style: transportStyle,
                   tooltip: 'Shuffle',
                   onPressed: () => s?.toggleShuffle(),
                   icon: Icon(
@@ -212,16 +234,18 @@ class NowDeck extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  style: transportStyle,
                   tooltip: 'Previous',
                   onPressed: () => s?.previous(),
-                  icon: const Icon(Icons.skip_previous_rounded, size: 31),
+                  icon: const Icon(Icons.skip_previous_rounded, size: 24),
                 ),
-                const SizedBox(width: 5),
                 IconButton.filled(
                   style: IconButton.styleFrom(
                     backgroundColor: active,
                     foregroundColor: surface,
-                    minimumSize: const Size.square(58),
+                    fixedSize: const Size.square(48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    visualDensity: VisualDensity.standard,
                   ),
                   tooltip: isPlaying ? 'Pause' : 'Play',
                   onPressed: s?.loading == true ? null : () => s?.toggle(),
@@ -234,16 +258,17 @@ class NowDeck extends StatelessWidget {
                           isPlaying
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
-                          size: 35,
+                          size: 27,
                         ),
                 ),
-                const SizedBox(width: 5),
                 IconButton(
+                  style: transportStyle,
                   tooltip: 'Next',
                   onPressed: () => s?.skip(),
-                  icon: const Icon(Icons.skip_next_rounded, size: 31),
+                  icon: const Icon(Icons.skip_next_rounded, size: 24),
                 ),
                 IconButton(
+                  style: transportStyle,
                   tooltip: 'Repeat one',
                   onPressed: () => s?.toggleRepeat(),
                   icon: Icon(
@@ -256,15 +281,21 @@ class NowDeck extends StatelessWidget {
                         : shade(c, .62),
                   ),
                 ),
-              ],
-            ),
+              ];
+              if (box.maxWidth < 240) {
+                return Wrap(alignment: WrapAlignment.center, children: buttons);
+              }
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: buttons,
+              );
+            },
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 2),
           Row(
             children: [
               IconButton(
                 tooltip: 'Mute',
-                visualDensity: VisualDensity.compact,
                 onPressed: () => s?.volume(s.gain == 0 ? 65 : 0),
                 icon: Icon(
                   (s?.gain ?? 0) == 0
@@ -294,14 +325,13 @@ class NowDeck extends StatelessWidget {
               ),
               IconButton(
                 tooltip: 'Sound controls',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.tune_rounded, size: 21),
+                icon: const Icon(Icons.tune_rounded, size: 19),
                 onPressed: () => s?.soundControls(),
               ),
             ],
           ),
           if (!full) ...[
-            Divider(color: shade(c, .11), height: 25),
+            Divider(color: shade(c, .11), height: 13),
             Row(
               children: [
                 const Expanded(
@@ -324,8 +354,8 @@ class NowDeck extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 leading: SizedBox.square(
-                  dimension: 40,
-                  child: TrackArtwork(v, radius: 9),
+                  dimension: 32,
+                  child: TrackArtwork(v, radius: 5),
                 ),
                 title: Text(
                   v['title'],
