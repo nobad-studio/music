@@ -58,7 +58,7 @@ void main() {
     expect(find.text('AURA Sessions'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('nav-Studio')));
     await tester.pumpAndSettle();
-    expect(find.text('Your player'), findsOneWidget);
+    expect(find.text('Back to music'), findsOneWidget);
     expect(find.byTooltip('Play'), findsNothing);
   });
   for (final width in [320.0, 390.0, 768.0, 1100.0, 1280.0]) {
@@ -92,7 +92,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         if (label == 'Studio') {
-          expect(find.text('Your player'), findsOneWidget);
+          expect(find.text('Back to music'), findsOneWidget);
         }
       }
       await tester.tap(find.byTooltip('Undo rating').first);

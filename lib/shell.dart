@@ -8,48 +8,104 @@ extension _Shell on _HomeState {
     });
   }
 
-  Widget hero(bool wide) => Glass(
-    tint: const Color(0xffb39aff),
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          a.history.isEmpty && a.votes.isEmpty
-              ? 'Find your next listen'
-              : 'Discover music',
-          style: TextStyle(
-            fontSize: wide ? 38 : 27,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -1,
+  Widget hero(bool wide) => ValueListenableBuilder<int>(
+    valueListenable: playback,
+    builder: (context, _, _) {
+      final current = studio.currentState?.now;
+      final colors = Theme.of(context).colorScheme;
+      final pitch = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'LISTENING ROOM',
+            style: TextStyle(
+              color: colors.primary,
+              letterSpacing: 2.2,
+              fontWeight: FontWeight.w800,
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            a.history.isEmpty && a.votes.isEmpty
+                ? 'Find your next listen'
+                : 'Made for your rotation',
+            style: TextStyle(
+              fontSize: wide ? 44 : 31,
+              height: 1.04,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Explore the catalog or bring your own listening history.',
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 15),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: busy ? null : () => catalogDialog(),
+                icon: const Icon(Icons.search_rounded),
+                label: const Text('Search catalog'),
+              ),
+              TextButton.icon(
+                onPressed: busy ? null : importFiles,
+                icon: const Icon(Icons.file_upload_outlined),
+                label: const Text('Import history'),
+              ),
+            ],
+          ),
+        ],
+      );
+      final cover = current != null && artworkProvider(current) != null
+          ? AspectRatio(
+              aspectRatio: 1,
+              child: TrackArtwork(current, radius: 12),
+            )
+          : null;
+      return DecoratedBox(
+        key: const ValueKey('discover-editorial'),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(wide ? 27 : 18),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              if (cover == null) return pitch;
+              if (box.maxWidth >= 500) {
+                return Row(
+                  children: [
+                    Expanded(child: pitch),
+                    const SizedBox(width: 22),
+                    SizedBox(width: 170, child: cover),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 260),
+                    child: cover,
+                  ),
+                  const SizedBox(height: 18),
+                  pitch,
+                ],
+              );
+            },
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          a.history.isEmpty && a.votes.isEmpty
-              ? 'Search the catalog or import listening history for personal recommendations.'
-              : 'Discover tracks using your listening history and likes.',
-        ),
-        const SizedBox(height: 18),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: busy ? null : () => catalogDialog(),
-              icon: const Icon(Icons.search_rounded),
-              label: const Text('Search catalog'),
-            ),
-            OutlinedButton.icon(
-              onPressed: busy ? null : importFiles,
-              icon: const Icon(Icons.file_upload_outlined),
-              label: const Text('Import history'),
-            ),
-          ],
-        ),
-      ],
-    ),
+      );
+    },
   );
+
   Widget section(String title, Widget action) => Padding(
     padding: const EdgeInsets.only(top: 16, bottom: 9),
     child: Row(
@@ -104,7 +160,7 @@ extension _Shell on _HomeState {
           onTap: fn,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
-            height: 43,
+            height: 48,
             padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
@@ -149,7 +205,7 @@ extension _Shell on _HomeState {
       ),
     );
     return SizedBox(
-      width: collapsed ? 70 : 184,
+      width: collapsed ? 76 : 205,
       child: Glass(
         radius: 25,
         opacity: .032,
@@ -181,7 +237,10 @@ extension _Shell on _HomeState {
               child: ListView(
                 children: [
                   if (!collapsed) label('BROWSE'),
-                  for (final t in items)
+                  for (final t in items.take(3))
+                    item(t.$2, t.$1, () => go(t.$3), selected: t.$3 == page),
+                  if (!collapsed) label('WORKSPACE') else const Divider(),
+                  for (final t in items.skip(3))
                     item(t.$2, t.$1, () => go(t.$3), selected: t.$3 == page),
                   if (!collapsed) label('YOUR MUSIC') else const Divider(),
                   item(
@@ -252,7 +311,7 @@ extension _Shell on _HomeState {
                 opacity: .065,
                 blur: 8,
                 child: SizedBox(
-                  height: 43,
+                  height: 48,
                   child: TextField(
                     controller: search,
                     onChanged: (_) => redraw(() {}),
@@ -320,14 +379,14 @@ extension _Shell on _HomeState {
 
   Widget shell(List<Widget> top, List<Data> visible, bool wide) {
     final size = MediaQuery.sizeOf(context),
-        right = size.width >= 1070 && page != 4,
-        compact = size.width < 1210;
+        right = size.width >= 1150 && page != 4,
+        compact = size.width < 1100;
     final content = IndexedStack(
       index: page == 4 ? 1 : 0,
       children: [
         ListView.builder(
           key: ValueKey(page),
-          padding: const EdgeInsets.only(bottom: 105),
+          padding: const EdgeInsets.only(bottom: 22),
           itemCount: top.length + (page <= 1 ? visible.length : 0),
           itemBuilder: (_, i) =>
               i < top.length ? top[i] : track(visible[i - top.length], wide),
@@ -415,7 +474,8 @@ extension _Shell on _HomeState {
                           ],
                         ),
                       ),
-                      if (!right && page != 4) mini(),
+                      if (wide) const SizedBox(height: 10),
+                      mini(desktop: wide),
                       if (!wide)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 7),

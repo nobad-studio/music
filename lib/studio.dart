@@ -1306,12 +1306,14 @@ class StudioState extends State<Studio> {
   Widget lyric(int i) {
     final l = lines[i];
     final current = i == active;
+    final scheme = Theme.of(context).colorScheme;
     return InkWell(
+      borderRadius: BorderRadius.circular(12),
       onTap: l.ms < 0
           ? null
           : () => deck?.seek(Duration(milliseconds: max(0, l.ms - offset))),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
         child: Text.rich(
           TextSpan(
             children: current && l.words.isNotEmpty
@@ -1321,16 +1323,18 @@ class StudioState extends State<Studio> {
                         text: w.$2,
                         style: TextStyle(
                           color: w.$1 <= position + offset
-                              ? Colors.tealAccent
-                              : Colors.grey,
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                   ]
                 : [TextSpan(text: l.text)],
           ),
           style: TextStyle(
-            fontSize: current ? 24 : 17,
-            fontWeight: current ? FontWeight.bold : FontWeight.normal,
+            fontSize: current ? 27 : 19,
+            height: 1.27,
+            color: current ? scheme.onSurface : scheme.onSurfaceVariant,
+            fontWeight: current ? FontWeight.w800 : FontWeight.w500,
           ),
         ),
       ),
@@ -1341,7 +1345,11 @@ class StudioState extends State<Studio> {
   Widget build(BuildContext context) {
     final index = active;
     final q = previewQueue;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final controls = <Widget>[
+      Text('Your session', style: theme.textTheme.headlineSmall),
+      const SizedBox(height: 12),
       Wrap(
         spacing: 12,
         runSpacing: 6,
@@ -1433,8 +1441,15 @@ class StudioState extends State<Studio> {
             ),
         ],
       ],
-      if (section == 2 && now == null)
-        const Text('Start a track to see lyrics.'),
+      if (section == 2) ...[
+        Text('Lyrics', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (now == null)
+          Text(
+            'Play a track to see its lyrics.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+      ],
       if (section == 2 && now != null) ...[
         if (lines.isEmpty)
           const Text(
@@ -1459,7 +1474,7 @@ class StudioState extends State<Studio> {
             ),
             TextButton(
               onPressed: duration > 0 ? () => getLyrics(true) : null,
-              child: const Text('LRCLIB ↗'),
+              child: const Text('Find timed lyrics'),
             ),
             for (final step in [-50, 50])
               IconButton(
@@ -1488,10 +1503,15 @@ class StudioState extends State<Studio> {
                 builder: (_, value, child) => Dialog.fullscreen(
                   child: Scaffold(
                     appBar: AppBar(title: const Text('Lyrics')),
-                    body: ListView.builder(
-                      padding: const EdgeInsets.all(24),
-                      itemCount: lines.length,
-                      itemBuilder: (_, i) => lyric(i),
+                    body: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 16, 12, 32),
+                          itemCount: lines.length,
+                          itemBuilder: (_, i) => lyric(i),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1593,7 +1613,7 @@ class StudioState extends State<Studio> {
     ];
     return LayoutBuilder(
       builder: (_, box) {
-        final wide = box.maxWidth >= 725;
+        final wide = box.maxWidth >= 800;
         final main = NowDeck(this, widget.collapse, full: true);
         if (!wide) {
           return ListView(
@@ -1608,8 +1628,13 @@ class StudioState extends State<Studio> {
             const SizedBox(width: 20),
             Expanded(
               flex: 11,
-              child: Glass(
-                padding: const EdgeInsets.all(20),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(24, 8, 16, 16),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: scheme.outlineVariant),
+                  ),
+                ),
                 child: ListView(children: controls),
               ),
             ),

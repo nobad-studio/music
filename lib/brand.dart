@@ -1,26 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 const musicName = 'NOBAD Music';
-const brandCharcoal = Color(0xff171717);
+const brandCharcoal = Color(0xff101014);
 const brandOrange = Color(0xffff4d00);
-const brandPlate = Color(0xfff8f5f2);
+const brandPlate = Color(0xfff7f4ef);
 
 class BrandMark extends StatelessWidget {
   final double width;
   const BrandMark({super.key, required this.width});
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => Image.asset(
+    'assets/brand/nobad-mark.png',
     width: width,
-    decoration: BoxDecoration(
-      color: brandPlate,
-      borderRadius: BorderRadius.circular(width > 100 ? 18 : 8),
-    ),
-    child: Image.asset(
-      'assets/brand/nobad-logo.png',
-      fit: BoxFit.contain,
-      excludeFromSemantics: true,
-    ),
+    height: width,
+    fit: BoxFit.contain,
+    excludeFromSemantics: true,
+    filterQuality: FilterQuality.medium,
   );
 }
 
@@ -32,35 +28,68 @@ class MusicStartup extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: musicName,
     debugShowCheckedModeBanner: false,
+    theme: ThemeData.dark(),
     home: Scaffold(
       backgroundColor: brandCharcoal,
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const BrandMark(width: 216),
-                const SizedBox(height: 20),
-                const Text(
-                  musicName,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: brandPlate,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w700,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48).clamp(
+                  0.0,
+                  double.infinity,
+                ),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        image: true,
+                        label: musicName,
+                        child: Image.asset(
+                          'assets/brand/nobad-logo-light.png',
+                          width: 232,
+                          fit: BoxFit.contain,
+                          excludeFromSemantics: true,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const ExcludeSemantics(
+                        child: Text(
+                          'MUSIC',
+                          style: TextStyle(
+                            color: brandPlate,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          failed
+                              ? 'Couldn’t open your library. Check your storage and reopen the app.'
+                              : 'Opening your library',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Color(0xffbab6bd),
+                            fontSize: 13,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                if (failed) ...[
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Cannot open your library. Check storage and restart the app.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: brandPlate, fontSize: 15),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),

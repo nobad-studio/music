@@ -9,21 +9,32 @@ class NowDeck extends StatelessWidget {
   Widget build(BuildContext c) {
     final s = player;
     final t = s?.selection;
+    final scheme = Theme.of(c).colorScheme;
+    final accent = scheme.primary;
+    final quiet = scheme.onSurfaceVariant;
+    final surface = scheme.surface;
     if (t == null) {
-      return Glass(
-        padding: const EdgeInsets.all(22),
+      return Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(22),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.graphic_eq_rounded, size: 25),
+            Icon(Icons.graphic_eq_rounded, size: 30, color: accent),
             const SizedBox(height: 18),
             const Text(
-              'Your player',
+              'Nothing playing',
               style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
-            const Text('Add music files to play them here.'),
+            Text(
+              'Add a track to start listening.',
+              style: TextStyle(color: quiet),
+            ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: s?.files,
@@ -41,42 +52,41 @@ class NowDeck extends StatelessWidget {
     final liked = s?.widget.agent.votes[id(t)]?['like'] == true;
     final d = s?.duration ?? 0;
     final pos = s?.position ?? 0;
-    final active = dark(c) ? Colors.white : const Color(0xff34254d);
+    final active = scheme.onSurface;
     final q = s?.previewQueue ?? [];
     final total = d > 0 ? d : ((t['seconds'] ?? 0) * 1000).toInt();
     final title = Text(
       t['title'],
-      maxLines: 1,
+      maxLines: full ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        fontSize: full ? 27 : 21,
+        fontSize: full ? 30 : 21,
         fontWeight: FontWeight.w700,
         letterSpacing: -.7,
       ),
     );
-    return Glass(
-      radius: 28,
-      opacity: dark(c) ? 0.065 : .20,
-      tint: tints[art],
-      padding: EdgeInsets.all(full ? 24 : 19),
+    final reduceMotion = MediaQuery.disableAnimationsOf(c);
+    return Container(
+      decoration: BoxDecoration(
+        color: full ? null : surface,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      padding: EdgeInsets.all(full ? 4 : 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
-              Icon(
-                Icons.graphic_eq_rounded,
-                size: 18,
-                color: dark(c) ? tints[art] : active,
-              ),
+              Icon(Icons.graphic_eq_rounded, size: 18, color: accent),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
-                  s?.now == null ? 'Ready to play' : 'Now playing',
+                  s?.now == null ? 'READY TO PLAY' : 'NOW PLAYING',
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 15,
+                    fontSize: 11,
+                    letterSpacing: 2,
                   ),
                 ),
               ),
@@ -96,34 +106,20 @@ class NowDeck extends StatelessWidget {
           const SizedBox(height: 12),
           Align(
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: full
-                    ? (MediaQuery.sizeOf(c).height - 413).clamp(190.0, 390.0)
-                    : 290,
-              ),
+              constraints: BoxConstraints(maxWidth: full ? 430 : 220),
               child: AspectRatio(
                 aspectRatio: 1,
                 child: GestureDetector(
                   onTap: expand,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 640),
-                    decoration: BoxDecoration(
-                      boxShadow: [
-                        BoxShadow(
-                          color: tints[art].withValues(
-                            alpha: isPlaying ? 0.35 : .20,
-                          ),
-                          blurRadius: 40,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                      borderRadius: BorderRadius.circular(21),
-                    ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(full ? 19 : 12),
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 460),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
                       child: SizedBox.expand(
                         key: ValueKey(t['path']),
-                        child: LiveCover(t, isPlaying),
+                        child: LiveCover(t, isPlaying && !reduceMotion),
                       ),
                     ),
                   ),
@@ -143,7 +139,7 @@ class NowDeck extends StatelessWidget {
                     Text(
                       t['artist'],
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: shade(c, .66), fontSize: 14),
+                      style: TextStyle(color: quiet, fontSize: 14),
                     ),
                   ],
                 ),
@@ -155,7 +151,7 @@ class NowDeck extends StatelessWidget {
                   liked
                       ? Icons.favorite_rounded
                       : Icons.favorite_outline_rounded,
-                  color: liked ? const Color(0xffff849c) : null,
+                  color: liked ? accent : null,
                 ),
               ),
             ],
@@ -199,10 +195,10 @@ class NowDeck extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Center(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 IconButton(
                   tooltip: 'Shuffle',
@@ -223,8 +219,8 @@ class NowDeck extends StatelessWidget {
                 const SizedBox(width: 5),
                 IconButton.filled(
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xff191420),
+                    backgroundColor: active,
+                    foregroundColor: surface,
                     minimumSize: const Size.square(58),
                   ),
                   tooltip: isPlaying ? 'Pause' : 'Play',

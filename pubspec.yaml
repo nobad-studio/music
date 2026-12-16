@@ -68,7 +68,7 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
-    - assets/brand/nobad-logo.png
+    - assets/brand/
   shaders:
     - assets/cover_glass.frag
 

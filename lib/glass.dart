@@ -137,51 +137,8 @@ class Atmosphere extends StatelessWidget {
   final int art;
   const Atmosphere(this.art, {super.key});
   @override
-  Widget build(BuildContext c) => AnimatedContainer(
-    duration: Duration(
-      milliseconds: MediaQuery.disableAnimationsOf(c) ? 0 : 750,
-    ),
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: dark(c)
-            ? [
-                const Color(0xff191829),
-                const Color(0xff11101f),
-                const Color(0xff0d101a),
-              ]
-            : [
-                const Color(0xffefebff),
-                const Color(0xfff9f5fa),
-                const Color(0xffd2e2f8),
-              ],
-      ),
-    ),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        for (final spot in [
-          (const Alignment(.95, -.8), tints[art]),
-          (const Alignment(-1, -1), const Color(0xff7451c6)),
-          (const Alignment(.45, 1.35), const Color(0xff3767ac)),
-        ])
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 720),
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: spot.$1,
-                radius: .91,
-                colors: [
-                  spot.$2.withValues(alpha: dark(c) ? 0.29 : .20),
-                  spot.$2.withValues(alpha: 0),
-                ],
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
+  Widget build(BuildContext c) =>
+      ColoredBox(color: Theme.of(c).colorScheme.surface);
 }
 
 class Bars extends StatelessWidget {

@@ -76,9 +76,9 @@ Future<(Store, Agent)> initializeMusic() async {
   return (store, store.load());
 }
 
-const ink = Color(0xff141323),
-    paper = Color(0xfff2f0fc),
-    accent = Color(0xffc9b8ff);
+const ink = Color(0xff121212),
+    paper = Color(0xfffaf8f5),
+    accent = Color(0xffff7848);
 final themeProvider = NotifierProvider<ThemeChoice, ThemeMode>(ThemeChoice.new);
 
 class ThemeChoice extends Notifier<ThemeMode> {
@@ -100,8 +100,21 @@ class Crate extends StatelessWidget {
         final colors = ColorScheme.fromSeed(
           seedColor: accent,
           brightness: dark ? Brightness.dark : Brightness.light,
-          primary: dark ? accent : const Color(0xff23585b),
+          primary: dark ? accent : const Color(0xffa43200),
           surface: dark ? ink : paper,
+          surfaceContainer: dark
+              ? const Color(0xff1c1c1c)
+              : const Color(0xfff1ede8),
+          surfaceContainerHigh: dark
+              ? const Color(0xff202020)
+              : const Color(0xffede8e1),
+          onSurface: dark ? const Color(0xfffafafa) : const Color(0xff242020),
+          onSurfaceVariant: dark
+              ? const Color(0xffbbb9b6)
+              : const Color(0xff514a44),
+          outlineVariant: dark
+              ? const Color(0xff333333)
+              : const Color(0xffd1c9bf),
         );
         return MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -305,62 +318,93 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget mini() => ValueListenableBuilder<int>(
+  Widget mini({bool desktop = false}) => ValueListenableBuilder<int>(
     valueListenable: playback,
     builder: (context, _, child) {
       final s = studio.currentState, t = s?.now;
-      if (t == null || page == 4) return const SizedBox.shrink();
-      return GestureDetector(
-        onTap: () => setState(() => page = 4),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(26),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primaryContainer
-                    .withValues(alpha: .92),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: Colors.white24),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.album),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t['title'],
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+      if (!desktop && (t == null || page == 4)) return const SizedBox.shrink();
+      final colors = Theme.of(context).colorScheme;
+      return Material(
+        key: ValueKey(desktop ? 'desktop-transport' : 'phone-miniplayer'),
+        color: colors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(desktop ? 12 : 15),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: desktop ? 16 : 8,
+            vertical: 5,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() => page = 4),
+                  child: Row(
+                    children: [
+                      SizedBox.square(
+                        dimension: 48,
+                        child: t == null
+                            ? Icon(
+                                Icons.library_music_outlined,
+                                color: colors.onSurfaceVariant,
+                              )
+                            : TrackArtwork(t, radius: 7),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t == null ? 'Nothing playing' : t['title'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              t == null
+                                  ? 'Open Studio to add music'
+                                  : t['artist'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: colors.onSurfaceVariant),
+                            ),
+                          ],
                         ),
-                        Text(t['artist'], overflow: TextOverflow.ellipsis),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Play or pause',
-                    onPressed: () => s?.toggle(),
-                    icon: Icon(
-                      s?.deck?.state.playing == true
-                          ? Icons.pause
-                          : Icons.play_arrow,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Next local song',
-                    onPressed: () {
-                      s?.skip();
-                    },
-                    icon: const Icon(Icons.skip_next),
-                  ),
-                ],
+                ),
               ),
-            ),
+              if (desktop)
+                IconButton(
+                  tooltip: 'Previous local song',
+                  onPressed: t == null ? null : () => s?.previous(),
+                  icon: const Icon(Icons.skip_previous_rounded),
+                ),
+              IconButton.filledTonal(
+                tooltip: t == null
+                    ? null
+                    : (s?.deck?.state.playing == true ? 'Pause' : 'Play'),
+                onPressed: t == null ? null : () => s?.toggle(),
+                icon: Icon(
+                  s?.deck?.state.playing == true
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next local song',
+                onPressed: t == null ? null : () => s?.skip(),
+                icon: const Icon(Icons.skip_next_rounded),
+              ),
+            ],
           ),
         ),
       );
