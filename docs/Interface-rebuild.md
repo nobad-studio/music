@@ -1,5 +1,7 @@
 # NOBAD Music: interface rebuild
 
+> Historical first pass. See [the current player and library UX contract](Player-UX-contract.md) for the integrated Home, Search, Library, player and lyrics.
+
 ## Direction
 The record is the hero. Warm near-black surfaces and bold white titles make artwork, typography and playback state readable instead of surrounding every control with fog. Keep orange for deliberate emphasis; never use it as a wash. No placeholder album art pretending to be real.
 
@@ -11,4 +13,3 @@ Preserve Discover / Library / Agent / Sources / Studio IDs, search and existing 
 
 ## Slice boundary
 This slice updates theme, backdrop, shell, first Discover surface and responsive transport. Does not claim complete Discover, library, lyrics, queue, mood tools or Studio redesign. Follow-on acceptance: at 360/800/1280, check route reachability and no overflow, 200% text labels, keyboard navigation, no duplicated focused control, and real track art/transport with a local recording. Playback service, library, credentials and package identity stay unchanged.
-
