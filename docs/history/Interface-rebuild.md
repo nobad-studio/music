@@ -1,6 +1,6 @@
 # NOBAD Music: interface rebuild
 
-> Historical first pass. See [the current player and library UX contract](Player-UX-contract.md) for the integrated Home, Search, Library, player and lyrics.
+> Historical first pass. See [the current player and library UX contract](../Player-UX-contract.md) for the integrated Home, Search, Library, player and lyrics.
 
 ## Direction
 The record is the hero. Warm near-black surfaces and bold white titles make artwork, typography and playback state readable instead of surrounding every control with fog. Keep orange for deliberate emphasis; never use it as a wash. No placeholder album art pretending to be real.

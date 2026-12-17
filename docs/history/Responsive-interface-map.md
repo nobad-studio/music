@@ -1,6 +1,6 @@
 # NOBAD Music: responsive screen and state map
 
-> This is the design target, not a release checklist. See [the current player and library UX contract](Player-UX-contract.md) for what shipped in the integrated interface.
+> This is the design target, not a release checklist. See [the current player and library UX contract](../Player-UX-contract.md) for what shipped in the integrated interface.
 
 ## Design system
 Near-black canvas, neutral raised surfaces, warm white type. Use the official reversed NOBAD wordmark only for launch/brand moments, and the square mark in chrome. Artwork is the loudest visual, with orange reserved for chosen or actionable states. Keep plain controls legible at all times. Use 4 px spacing units, restrained radius, one deliberate glass layer, keyboard focus rings, semantic selection and 48 px control targets. Platform font fallback handles multilingual text without new font downloads. Fallback artwork is a type composition, not a fake album. Any artwork tint must pass contrast before it influences chrome.

@@ -12,6 +12,8 @@ NOBAD Music saves credentials with Windows DPAPI or Android Keystore. Local hist
 
 ## Install on your devices
 
+Use [`dist/`](dist/) for local test builds. Git tracks the source and setup guide only; the builds are generated separately.
+
 - **Windows** — Extract the Windows ZIP and open **NOBAD Music.exe** from the extracted folder.
 - **Android** — Open the ARM64 debug APK on the phone and follow its installer, or use `adb install -r NOBAD-Music-Android-ARM64-debug.apk` with an authorized device. In **Studio → Files**, choose an audio file and start playback. Check the notification, lock-screen controls and headset controls while audio plays. To add the Now Playing widget, open the phone launcher's widget picker and look for **NOBAD Music**.
 

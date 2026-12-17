@@ -67,3 +67,8 @@ app.*.map.json
 *.flac
 *.m4a
 *.lrc
+
+# Packaged builds and local-only historical source snapshots
+/dist/*
+!/dist/README.md
+/.local/
