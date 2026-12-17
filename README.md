@@ -2,12 +2,13 @@
 
 ## Get started
 
-- Open **Discover** and search for an artist, track or album. Select a provider from the track menu to listen.
-- Add your files in **Studio** for local playback, EQ, speed control, queue planning, crossfades and lyrics. NOBAD Music displays embedded or folder art and a waveform when track analysis provides peak data.
+- Open **Home** for quick plays and recommendations. Use **Search** for local tracks and an optional Apple Music catalog lookup. Select a provider from the track menu to listen in its official client.
+- Open **Your Library** to create, edit, import and export local playlists. Playing from a playlist currently starts its first available local track; it does not replace the playback queue.
+- Add your files in **Studio** for local playback, EQ, speed control, queue planning, crossfades and lyrics. Tap the persistent track title to open Now Playing or use the queue control to see what plays next. NOBAD Music displays embedded or folder art and a waveform when track analysis provides peak data.
 - Use **Import history** for Spotify, YouTube Takeout or browser exports. Like tracks and use **Smart dig** to find more based on your activity.
 - Open **Connections** for optional providers. See [the complete connection guide](docs/Connections.md) for sign-in, API keys and setup instructions.
 
-NOBAD Music saves credentials with Windows DPAPI or Android Keystore. Local history, library metadata and feedback live in the device database. Lookups, model requests and gateway sync use the services you choose. Read the [project structure](docs/Project-structure.md) and [design specification](docs/NOBAD-Music-design.md) for the source layout and interface plan.
+NOBAD Music saves credentials with Windows DPAPI or Android Keystore. Local history, library metadata and feedback live in the device database. Lookups, model requests and gateway sync use the services you choose. Read the [project structure](docs/Project-structure.md) and [player UX contract](docs/Player-UX-contract.md) for the source layout and interface plan.
 
 ## Install on your devices
 

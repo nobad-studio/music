@@ -80,10 +80,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(a.votes.length, 1);
       for (final (page, label) in [
-        (2, 'Agent'),
-        (3, 'Sources'),
+        (5, 'Search'),
+
         (4, 'Studio'),
-        (1, 'Library'),
+        (1, 'Your Library'),
       ]) {
         await tester.tap(
           width >= 720

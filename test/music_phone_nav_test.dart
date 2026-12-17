@@ -52,7 +52,7 @@ void main() {
   ) async {
     await mount(t, scale: 2, onSelect: (_) {});
     expect(t.takeException(), isNull);
-    for (var i = 0; i < 5; i++) {
+    for (final i in [0, 5, 1, 4]) {
       expect(t.getSize(page(i)).width, greaterThanOrEqualTo(48));
       expect(t.getSize(page(i)).height, greaterThanOrEqualTo(48));
     }
@@ -72,7 +72,7 @@ void main() {
       expect(
         t.getSemantics(page(0)),
         matchesSemantics(
-          label: 'Discover',
+          label: 'Home',
           isButton: true,
           hasSelectedState: true,
           isSelected: true,
@@ -104,7 +104,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(hits, [1]);
+    expect(hits, [5]);
   });
 
   testWidgets(

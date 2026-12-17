@@ -21,25 +21,19 @@ class MusicPhoneNav extends StatelessWidget {
   final bool offline;
 
   static const _items = [
+    (page: 0, label: 'Home', icon: Icons.home_outlined, active: Icons.home),
     (
-      page: 0,
-      label: 'Discover',
-      icon: Icons.explore_outlined,
-      active: Icons.explore,
+      page: 5,
+      label: 'Search',
+      icon: Icons.search_outlined,
+      active: Icons.search,
     ),
     (
       page: 1,
-      label: 'Library',
+      label: 'Your Library',
       icon: Icons.library_music_outlined,
       active: Icons.library_music,
     ),
-    (
-      page: 2,
-      label: 'Agent',
-      icon: Icons.auto_awesome_outlined,
-      active: Icons.auto_awesome,
-    ),
-    (page: 3, label: 'Sources', icon: Icons.hub_outlined, active: Icons.hub),
     (
       page: 4,
       label: 'Studio',
@@ -120,7 +114,8 @@ class MusicPhoneNav extends StatelessWidget {
                 builder: (context, limits) {
                   const tapWidth = 48.0;
                   const gap = 3.0;
-                  const minimum = tapWidth * 5 + gap * 4;
+                  final minimum =
+                      tapWidth * _items.length + gap * (_items.length - 1);
                   final width = limits.hasBoundedWidth
                       ? math.max(limits.maxWidth, minimum)
                       : 320.0;
@@ -141,7 +136,7 @@ class MusicPhoneNav extends StatelessWidget {
                                       ? (_items[i].page == selectedPage
                                             ? extra
                                             : 0)
-                                      : extra / 5),
+                                      : extra / _items.length),
                               child: _tile(
                                 _items[i],
                                 colors,

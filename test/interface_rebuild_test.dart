@@ -70,5 +70,37 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+    testWidgets('distinct search, home and library flow at $width', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 780);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final a = Agent();
+      final t = song('Fixture Artist', 'Distinct Track');
+      a.web[id(t)] = t;
+      await tester.pumpWidget(Crate(a));
+      await tester.pumpAndSettle();
+      final wide = width >= 720;
+      await tester.tap(
+        find.byKey(ValueKey(wide ? 'nav-Search' : 'music-nav-5')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Search songs, artists or albums'), findsOneWidget);
+      final input = find.byKey(const ValueKey('music-search-field'));
+      await tester.enterText(input, 'missing');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching tracks'), findsOneWidget);
+      await tester.enterText(input, 'Distinct Track');
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey(id(t))), findsOneWidget);
+      await tester.tap(
+        find.byKey(ValueKey(wide ? 'nav-Your Library' : 'music-nav-1')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Export likes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 }

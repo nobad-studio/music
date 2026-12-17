@@ -18,7 +18,7 @@ extension _Shell on _HomeState {
         runSpacing: 4,
         children: [
           TextButton.icon(
-            onPressed: busy ? null : () => catalogDialog(),
+            onPressed: busy ? null : () => go(5),
             icon: const Icon(Icons.search_rounded, size: 17),
             label: const Text('Search catalog'),
             style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
@@ -55,8 +55,10 @@ extension _Shell on _HomeState {
           return SizedBox(
             width: side,
             child: InkWell(
-              onTap: () =>
-                  redraw(() => search.text = track['title'].toString()),
+              onTap: () => redraw(() {
+                page = 5;
+                search.text = track['title'].toString();
+              }),
               borderRadius: BorderRadius.circular(7),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,8 +106,9 @@ extension _Shell on _HomeState {
   );
   Widget sidebar(bool collapsed) {
     final items = [
-      ('Discover', Icons.explore_outlined, 0),
-      ('Library', Icons.library_music_outlined, 1),
+      ('Home', Icons.home_outlined, 0),
+      ('Search', Icons.search_rounded, 5),
+      ('Your Library', Icons.library_music_outlined, 1),
       ('Studio', Icons.graphic_eq, 4),
       ('Agent', Icons.auto_awesome_outlined, 2),
       ('Sources', Icons.hub_outlined, 3),
@@ -215,10 +218,10 @@ extension _Shell on _HomeState {
               child: ListView(
                 children: [
                   if (!collapsed) label('BROWSE'),
-                  for (final t in items.take(3))
+                  for (final t in items.take(4))
                     item(t.$2, t.$1, () => go(t.$3), selected: t.$3 == page),
                   if (!collapsed) label('WORKSPACE') else const Divider(),
-                  for (final t in items.skip(3))
+                  for (final t in items.skip(4))
                     item(t.$2, t.$1, () => go(t.$3), selected: t.$3 == page),
                   if (!collapsed) label('YOUR MUSIC') else const Divider(),
                   item(
@@ -257,18 +260,19 @@ extension _Shell on _HomeState {
 
   Widget header(bool wide) {
     final title = [
-      'Discover',
-      'Library',
+      'Home',
+      'Your Library',
       'Taste & insights',
       'Sources',
       'Studio',
+      'Search',
     ][page];
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: Row(
         children: [
           if (!wide) ...[const BrandMark(width: 34), const SizedBox(width: 8)],
-          if (wide || page > 1)
+          if (wide || page != 5)
             Expanded(
               child: Text(
                 title,
@@ -280,7 +284,7 @@ extension _Shell on _HomeState {
                 ),
               ),
             ),
-          if (page <= 1)
+          if (page == 5 || (wide && page == 1))
             Flexible(
               flex: wide ? 2 : 1,
               fit: FlexFit.tight,
@@ -291,6 +295,7 @@ extension _Shell on _HomeState {
                 child: SizedBox(
                   height: 42,
                   child: TextField(
+                    key: const ValueKey('music-search-field'),
                     controller: search,
                     onChanged: (_) => redraw(() {}),
                     onSubmitted: (q) {
@@ -345,10 +350,24 @@ extension _Shell on _HomeState {
                   ),
           ),
           if (!wide)
-            IconButton(
-              tooltip: 'API setup',
-              onPressed: setup,
-              icon: const Icon(Icons.key, size: 20),
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (value) {
+                if (value == 'Agent') {
+                  go(2);
+                }
+                if (value == 'Sources') {
+                  go(3);
+                }
+                if (value == 'Connections') {
+                  setup();
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'Agent', child: Text('Agent')),
+                PopupMenuItem(value: 'Sources', child: Text('Sources')),
+                PopupMenuItem(value: 'Connections', child: Text('Connections')),
+              ],
             ),
         ],
       ),
@@ -367,7 +386,7 @@ extension _Shell on _HomeState {
           padding: const EdgeInsets.only(bottom: 22),
           itemCount:
               top.length +
-              (page <= 1 ? visible.length : 0) +
+              (page <= 1 || page == 5 ? visible.length : 0) +
               (page == 0 && search.text.isEmpty && a.web.isEmpty ? 1 : 0),
           itemBuilder: (_, i) {
             if (i < top.length) return top[i];

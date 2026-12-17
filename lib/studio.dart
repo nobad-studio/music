@@ -1,3 +1,7 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show ScrollDirection;
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -26,6 +30,7 @@ import 'live_cover.dart';
 import 'tags.dart';
 
 part 'deck.dart';
+part 'immersive.dart';
 
 String? preparedStem(Data track, String kind) {
   final saved = track[kind == 'vocals' ? 'stemVocals' : 'stemBacking'];
@@ -759,6 +764,7 @@ class StudioState extends State<Studio> {
       lines = parseLyrics(raw);
     });
     store?.saveLyrics(now!, raw, offset, from);
+    widget.playback.value++;
   }
 
   int? estimateLyricsOffset(String reference) =>
@@ -1303,6 +1309,125 @@ class StudioState extends State<Studio> {
 
   String time(int ms) =>
       '${ms ~/ 60000}:${((ms ~/ 1000) % 60).toString().padLeft(2, '0')}';
+  Future<void> attachLyrics() async {
+    if (now == null) return;
+    final rev = revision;
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Lyrics',
+            extensions: ['lrc', 'txt'],
+            mimeTypes: [
+              'text/plain',
+              'application/x-subrip',
+              'application/x-lrc',
+            ],
+          ),
+        ],
+      );
+      if (file == null || !mounted || rev != revision) return;
+      if (await file.length() > 2000000) throw const FormatException();
+      final raw = await file.readAsString();
+      if (parseLyrics(raw).isEmpty) throw const FormatException();
+      if (!mounted || rev != revision) return;
+      offset = 0;
+      await setLyrics(raw, 'File', rev);
+    } catch (_) {
+      if (mounted && rev == revision) {
+        tell('Choose a readable LRC or plain text file under 2 MB.');
+      }
+    }
+  }
+
+  void openQueue() {
+    if (now == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => ValueListenableBuilder<int>(
+        valueListenable: widget.playback,
+        builder: (_, _, _) {
+          final upcoming = mounted && now != null ? queue.toList() : <Data>[];
+          return AlertDialog(
+            title: const Text('Play queue'),
+            content: SizedBox(
+              width: 420,
+              child: upcoming.isEmpty
+                  ? const Text(
+                      'Nothing queued. Add more local tracks to continue.',
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: upcoming.length,
+                      itemBuilder: (_, index) {
+                        final track = upcoming[index];
+                        return ListTile(
+                          leading: SizedBox.square(
+                            dimension: 36,
+                            child: TrackArtwork(track),
+                          ),
+                          title: Text(
+                            track['title'],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            track['artist'],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: const Icon(Icons.play_arrow_rounded),
+                          onTap: () {
+                            Navigator.of(dialogContext).pop();
+                            if (mounted) play(track);
+                          },
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void openPlayer({bool lyrics = false}) {
+    if (selection == null) return;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    showGeneralDialog<void>(
+      context: context,
+      barrierLabel: 'Close player',
+      barrierColor: Colors.black54,
+      transitionDuration: reduce
+          ? Duration.zero
+          : const Duration(milliseconds: 390),
+      transitionBuilder: (_, animation, _, child) {
+        final motion = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+        return FadeTransition(
+          opacity: motion,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, .22),
+              end: Offset.zero,
+            ).animate(motion),
+            child: ScaleTransition(
+              scale: Tween(begin: .86, end: 1.0).animate(motion),
+              alignment: Alignment.bottomCenter,
+              child: child,
+            ),
+          ),
+        );
+      },
+      pageBuilder: (_, _, _) => _ListeningRoom(this, lyrics),
+    );
+  }
+
   Widget lyric(int i) {
     final l = lines[i];
     final current = i == active;
@@ -1461,17 +1586,7 @@ class StudioState extends State<Studio> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TextButton(
-              onPressed: () async {
-                final rev = revision;
-                final f = await openFile(
-                  acceptedTypeGroups: const [
-                    XTypeGroup(label: 'Lyrics', extensions: ['lrc', 'txt']),
-                  ],
-                );
-                if (f != null) {
-                  await setLyrics(await f.readAsString(), 'File', rev);
-                }
-              },
+              onPressed: attachLyrics,
               child: const Text('Attach lyrics'),
             ),
             TextButton(
@@ -1496,31 +1611,10 @@ class StudioState extends State<Studio> {
           i++
         )
           lyric(i),
-        if (lines.isNotEmpty)
-          TextButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (c) => ValueListenableBuilder<int>(
-                valueListenable: widget.playback,
-                builder: (_, value, child) => Dialog.fullscreen(
-                  child: Scaffold(
-                    appBar: AppBar(title: const Text('Lyrics')),
-                    body: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 720),
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 16, 12, 32),
-                          itemCount: lines.length,
-                          itemBuilder: (_, i) => lyric(i),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            child: const Text('Full lyrics'),
-          ),
+        TextButton(
+          onPressed: () => openPlayer(lyrics: true),
+          child: const Text('Full lyrics'),
+        ),
       ],
       if (section == 1) ...[
         if (songs.isNotEmpty)

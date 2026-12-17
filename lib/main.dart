@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 import 'store.dart';
+import 'local_playlist_panel.dart';
 import 'studio.dart';
 import 'vault.dart';
 import 'tools.dart';
@@ -324,6 +325,10 @@ class _HomeState extends State<Home> {
       final s = studio.currentState, t = s?.now;
       if (!desktop && (t == null || page == 4)) return const SizedBox.shrink();
       final colors = Theme.of(context).colorScheme;
+      final progress = s != null && s.duration > 0
+          ? (s.position / s.duration).clamp(0.0, 1.0)
+          : 0.0;
+      final roomy = desktop && MediaQuery.sizeOf(context).width >= 940;
       return Material(
         key: ValueKey(desktop ? 'desktop-transport' : 'phone-miniplayer'),
         color: colors.surfaceContainerHigh,
@@ -331,81 +336,136 @@ class _HomeState extends State<Home> {
           borderRadius: BorderRadius.circular(desktop ? 12 : 15),
           side: BorderSide(color: colors.outlineVariant),
         ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: desktop ? 16 : 8,
-            vertical: 5,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => setState(() => page = 4),
-                  child: Row(
-                    children: [
-                      SizedBox.square(
-                        dimension: 48,
-                        child: t == null
-                            ? Icon(
-                                Icons.library_music_outlined,
-                                color: colors.onSurfaceVariant,
-                              )
-                            : TrackArtwork(t, radius: 7),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: desktop ? 16 : 8,
+                vertical: 5,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: t == null ? () => go(4) : s!.openPlayer,
+                      child: Row(
+                        children: [
+                          SizedBox.square(
+                            dimension: 48,
+                            child: t == null
+                                ? Icon(
+                                    Icons.library_music_outlined,
+                                    color: colors.onSurfaceVariant,
+                                  )
+                                : TrackArtwork(t, radius: 7),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  t == null ? 'Nothing playing' : t['title'],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  t == null
+                                      ? 'Open Studio to add music'
+                                      : t['artist'],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              t == null ? 'Nothing playing' : t['title'],
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              t == null
-                                  ? 'Open Studio to add music'
-                                  : t['artist'],
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: colors.onSurfaceVariant),
-                            ),
-                          ],
+                    ),
+                  ),
+                  if (desktop) ...[
+                    IconButton(
+                      tooltip: 'Lyrics',
+                      onPressed: t == null
+                          ? null
+                          : () => s!.openPlayer(lyrics: true),
+                      icon: const Icon(Icons.lyrics_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Previous local song',
+                      onPressed: t == null ? null : () => s?.previous(),
+                      icon: const Icon(Icons.skip_previous_rounded),
+                    ),
+                  ],
+                  IconButton.filledTonal(
+                    tooltip: t == null
+                        ? null
+                        : (s?.deck?.state.playing == true ? 'Pause' : 'Play'),
+                    onPressed: t == null ? null : () => s?.toggle(),
+                    icon: Icon(
+                      s?.deck?.state.playing == true
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                  ),
+                  if (desktop || MediaQuery.sizeOf(context).width >= 355)
+                    IconButton(
+                      tooltip: 'Play queue',
+                      onPressed: t == null ? null : s!.openQueue,
+                      icon: const Icon(Icons.queue_music_rounded),
+                    ),
+                  IconButton(
+                    tooltip: 'Next local song',
+                    onPressed: t == null ? null : () => s?.skip(),
+                    icon: const Icon(Icons.skip_next_rounded),
+                  ),
+                  if (roomy && t != null) ...[
+                    Expanded(
+                      child: Semantics(
+                        label: 'Playback position',
+                        child: Slider(
+                          value: progress,
+                          onChanged: s!.seekFraction,
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                    IconButton(
+                      tooltip: s.gain > 0 ? 'Mute' : 'Restore volume',
+                      onPressed: () => s.volume(s.gain > 0 ? 0 : 65),
+                      icon: Icon(
+                        s.gain > 0
+                            ? Icons.volume_up_outlined
+                            : Icons.volume_off_outlined,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 96,
+                      child: Semantics(
+                        label: 'Volume',
+                        child: Slider(
+                          max: 100,
+                          value: s.gain.clamp(0.0, 100.0),
+                          onChanged: s.volume,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (desktop)
-                IconButton(
-                  tooltip: 'Previous local song',
-                  onPressed: t == null ? null : () => s?.previous(),
-                  icon: const Icon(Icons.skip_previous_rounded),
-                ),
-              IconButton.filledTonal(
-                tooltip: t == null
-                    ? null
-                    : (s?.deck?.state.playing == true ? 'Pause' : 'Play'),
-                onPressed: t == null ? null : () => s?.toggle(),
-                icon: Icon(
-                  s?.deck?.state.playing == true
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Next local song',
-                onPressed: t == null ? null : () => s?.skip(),
-                icon: const Icon(Icons.skip_next_rounded),
-              ),
-            ],
-          ),
+            ),
+            if (t != null && !roomy)
+              LinearProgressIndicator(value: progress, minHeight: 2),
+          ],
         ),
       );
     },
@@ -950,6 +1010,8 @@ class _HomeState extends State<Home> {
       }, imported: true);
     }
   });
+  final catalogResults = <String, Data>{};
+  String catalogQuery = "", catalogStatus = "";
   bool directSearch = false;
   Future<void> catalogDialog() async {
     final term = await field('Search songs, artists or albums');
@@ -982,6 +1044,22 @@ class _HomeState extends State<Home> {
       }
     }
     if (!mounted) return;
+    if (term != null) {
+      setState(() {
+        page = 5;
+        search.text = term.trim();
+        catalogQuery = clean(term);
+        catalogResults
+          ..clear()
+          ..addAll(found);
+        catalogStatus = found.isNotEmpty
+            ? 'Apple Music matches found'
+            : failed > 0
+            ? 'Apple Music is unavailable. Try again.'
+            : 'No Apple Music matches.';
+      });
+      return;
+    }
     if (found.isEmpty) {
       setState(() {
         a.web.clear();
@@ -1171,6 +1249,9 @@ class _HomeState extends State<Home> {
   Widget track(Data t, bool wide) {
     final k = id(t), q = "${t['artist']} ${t['title']}";
     final rating = a.votes[k];
+    final localTrack = studio.currentState?.songs
+        .where((entry) => id(entry) == k)
+        .firstOrNull;
     final apple = Uri.tryParse(t['apple']?.toString() ?? '');
     final catalogLink =
         apple != null &&
@@ -1237,7 +1318,13 @@ class _HomeState extends State<Home> {
                 ],
               ),
             ),
-            if (catalogLink != null && wide)
+            if (localTrack != null)
+              IconButton(
+                tooltip: 'Play local track',
+                onPressed: () => studio.currentState?.play(localTrack),
+                icon: const Icon(Icons.play_arrow_rounded),
+              )
+            else if (catalogLink != null && wide)
               IconButton(
                 tooltip: 'Open in Apple Music',
                 onPressed: () => open(catalogLink),
@@ -1396,7 +1483,18 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final mix = directSearch ? a.web.values.toList() : a.mix();
-    final list = page == 0
+    final query = clean(search.text);
+    final localTracks = studio.currentState?.songs ?? db?.local() ?? <Data>[];
+    final searchTracks = <String, Data>{
+      ...a.web,
+      for (final t in a.history.values) id(t): t,
+      for (final t in a.votes.values) id(t): t,
+      for (final t in localTracks) id(t): t,
+      if (query == catalogQuery) ...catalogResults,
+    };
+    final list = page == 5
+        ? (query.isEmpty ? <Data>[] : searchTracks.values.toList())
+        : page == 0
         ? mix
         : filter == 2
         ? a.history.values.toList()
@@ -1405,17 +1503,94 @@ class _HomeState extends State<Home> {
               .toList()
               .reversed
               .toList();
-    final query = clean(search.text);
     final visible = list
         .where(
           (t) =>
+              (page == 5 &&
+                  query == catalogQuery &&
+                  catalogResults.containsKey(id(t))) ||
               clean("${t['artist']} ${t['title']} ${t['genre']}")
                   .contains(query),
         )
         .toList();
+    final recentIds = page == 0
+        ? (db?.db
+                  .select(
+                    "SELECT track_id, max(timestamp) AS last_play FROM events WHERE source <> 'synth' AND action = 'played30' GROUP BY track_id ORDER BY last_play DESC LIMIT 8",
+                  )
+                  .map((r) => r["track_id"])
+                  .toList() ??
+              [])
+        : [];
+    final localById = {for (final t in localTracks) id(t): t};
     final top = <Widget>[
+      if (page == 5) ...[
+        if (query.isEmpty)
+          const ListTile(
+            title: Text("Search songs, artists or albums"),
+            subtitle: Text(
+              "Type to find your music or search the Apple Music catalog.",
+            ),
+          ),
+        if (query.isEmpty) ...[
+          section('Browse by mood', const SizedBox.shrink()),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final mood in const [
+                ('Focus', 'ambient focus instrumental'),
+                ('Workout', 'workout dance'),
+                ('Road Trip', 'road trip indie rock'),
+                ('Sleep', 'sleep ambient'),
+                ('Throwback', 'throwback classics'),
+                ('Party', 'party dance hits'),
+              ])
+                ActionChip(
+                  label: Text(mood.$1),
+                  onPressed: () => setState(() => search.text = mood.$2),
+                ),
+            ],
+          ),
+        ],
+        if (query.isNotEmpty) ...[
+          section(
+            "Search results",
+            TextButton.icon(
+              onPressed: busy ? null : () => dig(search.text),
+              icon: const Icon(Icons.travel_explore_rounded, size: 17),
+              label: const Text("Search Apple Music"),
+            ),
+          ),
+          if (query == catalogQuery && catalogStatus.isNotEmpty)
+            Text(catalogStatus),
+          if (visible.isEmpty)
+            const ListTile(
+              title: Text("No matching tracks"),
+              subtitle: Text("Try another term or search Apple Music."),
+            ),
+        ],
+      ],
       if (page == 0 && query.isEmpty) ...[
         if (a.web.isEmpty && mix.isEmpty) browseStart(),
+        if (recentIds.any(localById.containsKey)) ...[
+          section("Recently played", const SizedBox.shrink()),
+          for (final key in recentIds.where(localById.containsKey).take(4))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: SizedBox.square(
+                dimension: 36,
+                child: TrackArtwork(localById[key]!),
+              ),
+              title: Text(
+                localById[key]!["title"],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.play_arrow_rounded),
+              onTap: () => studio.currentState?.play(localById[key]!),
+            ),
+        ],
         if (visible.isNotEmpty) browseShelf(visible, wide),
         if (studio.currentState?.songs.isNotEmpty == true && a.web.isEmpty) ...[
           section(
@@ -1487,47 +1662,16 @@ class _HomeState extends State<Home> {
           icon: const Icon(Icons.fact_check_outlined),
           label: const Text('Check local library'),
         ),
-      if (page == 1 && db != null) ...[
-        OutlinedButton.icon(
-          onPressed: busy ? null : () => task(importPlaylist),
-          icon: const Icon(Icons.playlist_add),
-          label: const Text('Import playlist'),
+      if (page == 1 && db != null)
+        LocalPlaylistPanel(
+          store: db!,
+          localTracks: localTracks,
+          onPlay: (track) => studio.currentState?.play(track),
+          onFind: (track) => dig([track["artist"], track["title"]].join(" ")),
+          onImport: busy ? null : () => task(importPlaylist),
+          onExport: (name) => task(() => exportPlaylist(name)),
+          onChanged: () => redraw(() {}),
         ),
-        for (final name in db!.playlistNames())
-          ExpansionTile(
-            title: Text(name),
-            subtitle: Text('${db!.playlist(name).length} tracks'),
-            children: [
-              TextButton.icon(
-                onPressed: () => task(() => exportPlaylist(name)),
-                icon: const Icon(Icons.download),
-                label: const Text('Export playlist JSON'),
-              ),
-              for (final track in db!.playlist(name))
-                ListTile(
-                  title: Text(track['title']),
-                  subtitle: Text(track['artist']),
-                  onTap: () {
-                    final local = studio.currentState?.songs
-                        .where((t) => id(t) == id(track))
-                        .firstOrNull;
-                    if (local == null) {
-                      dig('${track["artist"]} ${track["title"]}');
-                    } else {
-                      studio.currentState?.play(local);
-                    }
-                  },
-                  trailing: IconButton(
-                    tooltip: 'Remove from playlist',
-                    icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: () => setState(
-                      () => db!.editPlaylist(name, track, add: false),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-      ],
       if (page == 1)
         Wrap(
           spacing: 8,
