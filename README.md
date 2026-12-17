@@ -10,6 +10,8 @@
 
 NOBAD Music saves credentials with Windows DPAPI or Android Keystore. Local history, library metadata and feedback live in the device database. Lookups, model requests and gateway sync use the services you choose. Read the [project structure](docs/Project-structure.md) and [player UX contract](docs/Player-UX-contract.md) for the source layout and interface plan.
 
+Official wordmarks, icons and their original sources are in the [NOBAD brand folder](assets/brand/).
+
 ## Install on your devices
 
 Use [`dist/`](dist/) for local test builds. Git tracks the source and setup guide only; the builds are generated separately.
