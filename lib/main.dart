@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
@@ -28,6 +27,9 @@ import 'services.dart';
 import 'package:flutter/services.dart';
 
 import 'glass.dart';
+import 'design/theme.dart';
+import 'design/tokens.dart';
+import 'design/gallery.dart';
 import 'footprint.dart';
 import 'listenbrainz.dart';
 import 'listening_context.dart';
@@ -38,6 +40,7 @@ import 'brand.dart';
 import 'music_phone_nav.dart';
 
 part 'shell.dart';
+part 'settings.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -77,74 +80,53 @@ Future<(Store, Agent)> initializeMusic() async {
   return (store, store.load());
 }
 
-const ink = Color(0xff121212),
+const ink = AppPalette.darkSurface0,
     paper = Color(0xfffaf8f5),
-    accent = Color(0xffff7848);
-final themeProvider = NotifierProvider<ThemeChoice, ThemeMode>(ThemeChoice.new);
+    accent = AppPalette.darkAccent;
 
-class ThemeChoice extends Notifier<ThemeMode> {
-  @override
-  ThemeMode build() => ThemeMode.dark;
-  void flip() =>
-      state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-}
-
-class Crate extends StatelessWidget {
+class Crate extends StatefulWidget {
   final Agent agent;
   final Store? store;
   const Crate(this.agent, {super.key, this.store});
+
   @override
-  Widget build(BuildContext context) => ProviderScope(
-    child: Consumer(
-      builder: (context, ref, _) {
-        final dark = ref.watch(themeProvider) == ThemeMode.dark;
-        final colors = ColorScheme.fromSeed(
-          seedColor: accent,
-          brightness: dark ? Brightness.dark : Brightness.light,
-          primary: dark ? accent : const Color(0xffa43200),
-          surface: dark ? ink : paper,
-          surfaceContainer: dark
-              ? const Color(0xff1c1c1c)
-              : const Color(0xfff1ede8),
-          surfaceContainerHigh: dark
-              ? const Color(0xff202020)
-              : const Color(0xffede8e1),
-          onSurface: dark ? const Color(0xfffafafa) : const Color(0xff242020),
-          onSurfaceVariant: dark
-              ? const Color(0xffbbb9b6)
-              : const Color(0xff514a44),
-          outlineVariant: dark
-              ? const Color(0xff333333)
-              : const Color(0xffd1c9bf),
-        );
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: musicName,
-          builder: (_, child) => GlassPerformance(child: child!),
-          theme: ThemeData(
-            colorScheme: colors,
-            scaffoldBackgroundColor: colors.surface,
-            appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent),
-            navigationRailTheme: const NavigationRailThemeData(
-              backgroundColor: Colors.transparent,
-            ),
-          ),
-          home: Home(
-            agent,
-            store,
-            () => ref.read(themeProvider.notifier).flip(),
-          ),
-        );
-      },
-    ),
+  State<Crate> createState() => _CrateState();
+}
+
+class _CrateState extends State<Crate> {
+  late MusicMaterial material = MusicMaterial.parse(
+    widget.store?.get('appearance.material'),
+  );
+
+  void setMaterial(MusicMaterial next) {
+    widget.store?.put('appearance.material', next.name);
+    setState(() => material = next);
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: musicName,
+    theme: AppTheme.dark,
+    darkTheme: AppTheme.dark,
+    themeMode: ThemeMode.dark,
+    builder: (_, child) => GlassPerformance(material: material, child: child!),
+    home: Home(widget.agent, widget.store, material, setMaterial),
   );
 }
 
 class Home extends StatefulWidget {
   final Agent agent;
   final Store? store;
-  final VoidCallback theme;
-  const Home(this.agent, this.store, this.theme, {super.key});
+  final MusicMaterial material;
+  final ValueChanged<MusicMaterial> onMaterial;
+  const Home(
+    this.agent,
+    this.store,
+    this.material,
+    this.onMaterial, {
+    super.key,
+  });
   @override
   State<Home> createState() => _HomeState();
 }
@@ -247,7 +229,7 @@ class _HomeState extends State<Home> {
   }
 
   bool globalShortcuts = false;
-  Future<void> desktopAction(String action) async {
+  Future<bool> desktopAction(String action) async {
     try {
       await const MethodChannel('aura/desktop').invokeMethod<void>(
         action,
@@ -256,8 +238,10 @@ class _HomeState extends State<Home> {
       if (mounted && action == 'globalShortcuts') {
         setState(() => globalShortcuts = !globalShortcuts);
       }
+      return true;
     } catch (_) {
       if (mounted) message('Windows could not complete that action.');
+      return false;
     }
   }
 
@@ -882,11 +866,15 @@ class _HomeState extends State<Home> {
   });
 
   final search = TextEditingController();
+  final searchFocus = FocusNode();
+  bool showInspector = true;
+  String? sidebarPlaylist;
   @override
   void dispose() {
     playback.dispose();
     maintenance?.cancel();
     search.dispose();
+    searchFocus.dispose();
     super.dispose();
   }
 
@@ -1276,135 +1264,173 @@ class _HomeState extends State<Home> {
           iconSize: 19,
         ),
       ),
-      child: Container(
+      child: Material(
         key: ValueKey(k),
-        padding: EdgeInsets.symmetric(vertical: wide ? 0 : 1),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant
-                  .withValues(alpha: .40),
-            ),
-          ),
-        ),
-        child: Row(
-          children: [
-            SizedBox.square(dimension: wide ? 34 : 39, child: TrackArtwork(t)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t['title'],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.1,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 12,
-                      height: 1.1,
-                    ),
-                  ),
-                ],
+        color:
+            studio.currentState?.now != null &&
+                id(studio.currentState!.now!) == k
+            ? const Color(0xff2e2e2e)
+            : Colors.transparent,
+        child: InkWell(
+          onTap: localTrack == null
+              ? null
+              : () => studio.currentState?.play(localTrack),
+          hoverColor: const Color(0xff242424),
+          focusColor: const Color(0xff2e2e2e),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: EdgeInsets.symmetric(vertical: wide ? 0 : 1),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: .40),
+                ),
               ),
             ),
-            if (localTrack != null)
-              IconButton(
-                tooltip: 'Play local track',
-                onPressed: () => studio.currentState?.play(localTrack),
-                icon: const Icon(Icons.play_arrow_rounded),
-              )
-            else if (catalogLink != null && wide)
-              IconButton(
-                tooltip: 'Open in Apple Music',
-                onPressed: () => open(catalogLink),
-                icon: const Icon(Icons.play_circle_outline_rounded),
-              ),
-            if (rating == null) ...[
-              IconButton(
-                tooltip: 'Like',
-                onPressed: () => vote(true),
-                icon: const Icon(Icons.favorite_border),
-              ),
-              IconButton(
-                tooltip: 'Skip',
-                onPressed: () => vote(false),
-                icon: const Icon(Icons.close),
-              ),
-            ] else
-              IconButton(
-                tooltip: 'Undo rating',
-                onPressed: () => undoRating(t),
-                icon: const Icon(Icons.undo),
-              ),
-            PopupMenuButton<String>(
-              tooltip: 'Listen or discover',
-              icon: const Icon(Icons.more_horiz),
-              onSelected: (s) {
-                if (s == 'Play in Apple Music' && catalogLink != null) {
-                  open(catalogLink);
-                  return;
-                }
-                if (s == 'Add to playlist') {
-                  savePlaylistTrack(t);
-                  return;
-                }
-                if (s == 'Save to Favorites') {
-                  db?.bookmark(t);
-                  message('Saved to Favorites');
-                  return;
-                }
-                if (s == 'Similar artists') {
-                  rabbit(t);
-                  return;
-                }
-                if (s == 'Why this track?') {
-                  message(t['why'] ?? 'From your library');
-                  return;
-                }
-                if (s == 'Find more') {
-                  dig(t['artist']);
-                  return;
-                }
-                if (s == 'Play on Spotify') {
-                  open(
-                    spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
-                        Uri.https('open.spotify.com', '/search/$q'),
-                  );
-                } else if (s == 'Play on YouTube') {
-                  final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
-                  if (url == null) {
-                    task(() => chooseYouTube(q));
-                  } else {
-                    open(url);
-                  }
-                }
-              },
-              itemBuilder: (_) => [
-                for (final s in [
-                  'Play on Spotify',
-                  'Play on YouTube',
-                  if (catalogLink != null) 'Play in Apple Music',
-                  'Find more',
-                  'Why this track?',
-                  'Similar artists',
-                  'Save to Favorites',
-                  'Add to playlist',
-                ])
-                  PopupMenuItem(value: s, child: Text(s)),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: wide ? 34 : 39,
+                  child: TrackArtwork(t),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t['title'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.1,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (localTrack != null)
+                  IconButton(
+                    tooltip: 'Play local track',
+                    onPressed: () => studio.currentState?.play(localTrack),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                  )
+                else if (catalogLink != null && wide)
+                  IconButton(
+                    tooltip: 'Open in Apple Music',
+                    onPressed: () => open(catalogLink),
+                    icon: const Icon(Icons.play_circle_outline_rounded),
+                  ),
+                if (rating == null) ...[
+                  IconButton(
+                    tooltip: 'Like',
+                    onPressed: () => vote(true),
+                    icon: const Icon(Icons.favorite_border),
+                  ),
+                  IconButton(
+                    tooltip: 'Skip',
+                    onPressed: () => vote(false),
+                    icon: const Icon(Icons.close),
+                  ),
+                ] else
+                  IconButton(
+                    tooltip: 'Undo rating',
+                    onPressed: () => undoRating(t),
+                    icon: const Icon(Icons.undo),
+                  ),
+                PopupMenuButton<String>(
+                  tooltip: 'Listen or discover',
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (s) {
+                    if (s == 'View artist' || s == 'View album') {
+                      openTrackCollection(t, album: s == 'View album');
+                      return;
+                    }
+                    if (s == 'Play in Apple Music' && catalogLink != null) {
+                      open(catalogLink);
+                      return;
+                    }
+                    if (s == 'Add to playlist') {
+                      savePlaylistTrack(t);
+                      return;
+                    }
+                    if (s == 'Save to Favorites') {
+                      db?.bookmark(t);
+                      message('Saved to Favorites');
+                      return;
+                    }
+                    if (s == 'Similar artists') {
+                      rabbit(t);
+                      return;
+                    }
+                    if (s == 'Why this track?') {
+                      message(
+                        t['why'] ??
+                            'No recommendation reason is saved for this track.',
+                      );
+                      return;
+                    }
+                    if (s == 'Find more') {
+                      dig(t['artist']);
+                      return;
+                    }
+                    if (s == 'Play on Spotify') {
+                      open(
+                        spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
+                            Uri.https('open.spotify.com', '/search/$q'),
+                      );
+                    } else if (s == 'Play on YouTube') {
+                      final url = youtubeWatchUrl(
+                        t['sourceId']?.toString() ?? '',
+                      );
+                      if (url == null) {
+                        task(() => chooseYouTube(q));
+                      } else {
+                        open(url);
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if ((t['artist']?.toString().trim() ?? '').isNotEmpty)
+                      const PopupMenuItem(
+                        value: 'View artist',
+                        child: Text('View artist'),
+                      ),
+                    if ((t['album']?.toString().trim() ?? '').isNotEmpty)
+                      const PopupMenuItem(
+                        value: 'View album',
+                        child: Text('View album'),
+                      ),
+
+                    for (final s in [
+                      'Play on Spotify',
+                      'Play on YouTube',
+                      if (catalogLink != null) 'Play in Apple Music',
+                      'Find more',
+                      'Why this track?',
+                      'Similar artists',
+                      'Save to Favorites',
+                      'Add to playlist',
+                    ])
+                      PopupMenuItem(value: s, child: Text(s)),
+                  ],
+                ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1573,23 +1599,11 @@ class _HomeState extends State<Home> {
       if (page == 0 && query.isEmpty) ...[
         if (a.web.isEmpty && mix.isEmpty) browseStart(),
         if (recentIds.any(localById.containsKey)) ...[
-          section("Recently played", const SizedBox.shrink()),
-          for (final key in recentIds.where(localById.containsKey).take(4))
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: SizedBox.square(
-                dimension: 36,
-                child: TrackArtwork(localById[key]!),
-              ),
-              title: Text(
-                localById[key]!["title"],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(Icons.play_arrow_rounded),
-              onTap: () => studio.currentState?.play(localById[key]!),
-            ),
+          section('Quick play', const SizedBox.shrink()),
+          quickPlay([
+            for (final key in recentIds.where(localById.containsKey).take(6))
+              localById[key]!,
+          ]),
         ],
         if (visible.isNotEmpty) browseShelf(visible, wide),
         if (studio.currentState?.songs.isNotEmpty == true && a.web.isEmpty) ...[
@@ -1666,6 +1680,7 @@ class _HomeState extends State<Home> {
         LocalPlaylistPanel(
           store: db!,
           localTracks: localTracks,
+          initialPlaylist: sidebarPlaylist,
           onPlay: (track) => studio.currentState?.play(track),
           onFind: (track) => dig([track["artist"], track["title"]].join(" ")),
           onImport: busy ? null : () => task(importPlaylist),
@@ -1784,10 +1799,15 @@ class _HomeState extends State<Home> {
           ),
       ],
       if (page == 3) ...[
-        TextButton(
-          onPressed: widget.theme,
-          child: const Text('Switch light / dark theme'),
+        section('Audio output', const SizedBox.shrink()),
+        const ListTile(
+          leading: Icon(Icons.speaker_outlined),
+          title: Text('System default'),
+          subtitle: Text(
+            'Choose another output in your device sound settings.',
+          ),
         ),
+        section('Connected services', const SizedBox.shrink()),
         if (Platform.isAndroid)
           panel(
             'Android media',
@@ -1842,6 +1862,7 @@ class _HomeState extends State<Home> {
             ),
           ],
         ),
+        section('Sync status', const SizedBox.shrink()),
         if (db != null)
           GatewayPanel(
             db!,

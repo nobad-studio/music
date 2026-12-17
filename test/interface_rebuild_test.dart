@@ -23,7 +23,7 @@ void main() {
       expect(find.byKey(const ValueKey('discover-editorial')), findsNothing);
       expect(
         Theme.of(tester.element(editorial)).colorScheme.surface,
-        const Color(0xff121212),
+        const Color(0xff000000),
       );
       final transport = find.byKey(const ValueKey('desktop-transport'));
       if (width >= 720) {
@@ -64,10 +64,7 @@ void main() {
       final row = find.byKey(ValueKey(id(a.mix().first))).first;
       expect(row, findsOneWidget);
       expect(tester.getTopLeft(row).dy, lessThan(180));
-      expect(
-        tester.getSize(row).height,
-        lessThanOrEqualTo(width < 720 ? 52 : 49),
-      );
+      expect(tester.getSize(row).height, inInclusiveRange(56, 64));
       expect(tester.takeException(), isNull);
     });
     testWidgets('distinct search, home and library flow at $width', (

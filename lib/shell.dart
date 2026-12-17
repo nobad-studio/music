@@ -4,6 +4,7 @@ extension _Shell on _HomeState {
   void go(int v) {
     redraw(() {
       page = v;
+      sidebarPlaylist = null;
       search.clear();
     });
   }
@@ -36,16 +37,62 @@ extension _Shell on _HomeState {
     );
   }
 
+  Widget quickPlay(List<Data> tracks) => LayoutBuilder(
+    builder: (context, box) {
+      final columns = box.maxWidth >= 650
+          ? 3
+          : box.maxWidth >= 340
+          ? 2
+          : 1;
+      final width = (box.maxWidth - (columns - 1) * 8) / columns;
+      return Wrap(
+        key: const ValueKey('quick-play'),
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final track in tracks)
+            SizedBox(
+              width: width,
+              child: Material(
+                color: AppPalette.darkSurface1,
+                borderRadius: BorderRadius.circular(8),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  minTileHeight: 56,
+                  leading: SizedBox.square(
+                    dimension: 40,
+                    child: TrackArtwork(track, radius: 6),
+                  ),
+                  title: Text(
+                    track['title'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    track['artist'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.play_arrow_rounded, size: 20),
+                  onTap: () => studio.currentState?.play(track),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
   Widget browseShelf(List<Data> results, bool wide) {
     final tracks = results
         .where((t) => artworkProvider(t) != null)
         .take(6)
         .toList();
     if (tracks.isEmpty) return const SizedBox.shrink();
-    final side = wide ? 111.0 : 106.0;
+    final side = wide ? 144.0 : 140.0;
     return SizedBox(
       key: const ValueKey('artwork-shelf'),
-      height: side + 29,
+      height: side + MediaQuery.textScalerOf(context).scale(18) + 8,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: tracks.length,
@@ -111,7 +158,6 @@ extension _Shell on _HomeState {
       ('Your Library', Icons.library_music_outlined, 1),
       ('Studio', Icons.graphic_eq, 4),
       ('Agent', Icons.auto_awesome_outlined, 2),
-      ('Sources', Icons.hub_outlined, 3),
     ];
     Widget label(String s) => Padding(
       padding: const EdgeInsets.fromLTRB(13, 18, 0, 8),
@@ -140,7 +186,9 @@ extension _Shell on _HomeState {
           borderRadius: BorderRadius.circular(15),
           onTap: fn,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : AppMotion.interaction,
             height: 42,
             padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 12),
             decoration: BoxDecoration(
@@ -186,10 +234,10 @@ extension _Shell on _HomeState {
       ),
     );
     return SizedBox(
-      width: collapsed ? 72 : 188,
+      width: collapsed ? 72 : 240,
       child: Glass(
-        radius: 25,
-        opacity: .032,
+        radius: 12,
+        blur: AppGlass.blur,
         padding: const EdgeInsets.fromLTRB(10, 18, 10, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -237,6 +285,20 @@ extension _Shell on _HomeState {
                       size: 19,
                     ),
                   ),
+                  if (!collapsed)
+                    for (final name in (db?.playlistNames() ?? <String>[]).take(
+                      6,
+                    ))
+                      item(
+                        Icons.playlist_play_rounded,
+                        name,
+                        () => redraw(() {
+                          page = 1;
+                          sidebarPlaylist = name;
+                          search.clear();
+                        }),
+                        selected: page == 1 && sidebarPlaylist == name,
+                      ),
                   item(Icons.add_circle_outline_rounded, 'Add audio', () {
                     go(4);
                     studio.currentState?.files();
@@ -250,8 +312,13 @@ extension _Shell on _HomeState {
               ),
             ),
             const Divider(height: 18),
-            item(Icons.key_rounded, 'Connections', setup),
-            item(Icons.brightness_6_outlined, 'Appearance', widget.theme),
+            item(
+              Icons.hub_outlined,
+              'Connections',
+              () => go(3),
+              selected: page == 3,
+            ),
+            item(Icons.settings_outlined, 'Settings', openSettings),
           ],
         ),
       ),
@@ -263,7 +330,7 @@ extension _Shell on _HomeState {
       'Home',
       'Your Library',
       'Taste & insights',
-      'Sources',
+      'Connections',
       'Studio',
       'Search',
     ][page];
@@ -284,7 +351,7 @@ extension _Shell on _HomeState {
                 ),
               ),
             ),
-          if (page == 5 || (wide && page == 1))
+          if (page == 5 || (wide && page == 1) || (wide && page == 0))
             Flexible(
               flex: wide ? 2 : 1,
               fit: FlexFit.tight,
@@ -297,6 +364,8 @@ extension _Shell on _HomeState {
                   child: TextField(
                     key: const ValueKey('music-search-field'),
                     controller: search,
+                    focusNode: searchFocus,
+                    onTap: page == 0 ? openSearch : null,
                     onChanged: (_) => redraw(() {}),
                     onSubmitted: (q) {
                       if (q.trim().isNotEmpty) dig(q);
@@ -304,9 +373,7 @@ extension _Shell on _HomeState {
                     style: const TextStyle(fontSize: 14),
                     decoration: InputDecoration(
                       border: InputBorder.none,
-                      hintText: wide
-                          ? 'Search library and catalog'
-                          : 'Search music',
+                      hintText: wide ? 'Search music (Ctrl+K)' : 'Search music',
                       hintStyle: TextStyle(color: shade(context, .6)),
                       contentPadding: const EdgeInsets.only(top: 10),
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -356,17 +423,13 @@ extension _Shell on _HomeState {
                 if (value == 'Agent') {
                   go(2);
                 }
-                if (value == 'Sources') {
-                  go(3);
-                }
-                if (value == 'Connections') {
-                  setup();
-                }
+                if (value == 'Connections') go(3);
+                if (value == 'Settings') openSettings();
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'Agent', child: Text('Agent')),
-                PopupMenuItem(value: 'Sources', child: Text('Sources')),
                 PopupMenuItem(value: 'Connections', child: Text('Connections')),
+                PopupMenuItem(value: 'Settings', child: Text('Settings')),
               ],
             ),
         ],
@@ -376,7 +439,7 @@ extension _Shell on _HomeState {
 
   Widget shell(List<Widget> top, List<Data> visible, bool wide) {
     final size = MediaQuery.sizeOf(context),
-        right = size.width >= 1150 && page != 4,
+        right = size.width >= 1100 && page != 4 && showInspector,
         compact = size.width < 1100;
     final content = IndexedStack(
       index: page == 4 ? 1 : 0,
@@ -401,6 +464,8 @@ extension _Shell on _HomeState {
     );
     return CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            openSearch,
         const SingleActivator(LogicalKeyboardKey.mediaPlayPause): () =>
             studio.currentState?.toggle(),
         const SingleActivator(LogicalKeyboardKey.mediaTrackNext): () =>
@@ -455,7 +520,27 @@ extension _Shell on _HomeState {
                             Expanded(
                               child: Column(
                                 children: [
-                                  header(wide),
+                                  if (size.width >= 1100)
+                                    Row(
+                                      children: [
+                                        Expanded(child: header(wide)),
+                                        IconButton(
+                                          tooltip: showInspector
+                                              ? 'Hide now playing panel'
+                                              : 'Show now playing panel',
+                                          isSelected: showInspector,
+                                          onPressed: () => redraw(
+                                            () =>
+                                                showInspector = !showInspector,
+                                          ),
+                                          icon: const Icon(
+                                            Icons.view_sidebar_outlined,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  else
+                                    header(wide),
                                   if (busy) const LinearProgressIndicator(),
                                   Expanded(child: content),
                                 ],
@@ -472,9 +557,30 @@ extension _Shell on _HomeState {
                                   return Padding(
                                     padding: const EdgeInsets.only(left: 14),
                                     child: SizedBox(
-                                      width: 250,
+                                      width: 320,
                                       child: SingleChildScrollView(
-                                        child: NowDeck(player, () => go(4)),
+                                        child: Column(
+                                          children: [
+                                            NowDeck(player, player!.openPlayer),
+                                            Wrap(
+                                              children: [
+                                                TextButton(
+                                                  onPressed: () => player
+                                                      .openPlayer(lyrics: true),
+                                                  child: const Text('Lyrics'),
+                                                ),
+                                                TextButton(
+                                                  onPressed: () => message(
+                                                    player.now?['why'] ?? 'No recommendation reason is saved for this track.',
+                                                  ),
+                                                  child: const Text(
+                                                    'Why this track?',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   );
@@ -496,7 +602,10 @@ extension _Shell on _HomeState {
                               return MusicPhoneNav(
                                 selectedPage: page,
                                 onSelect: go,
-                                trackAccent: index >= 0 && index < tints.length
+                                trackAccent:
+                                    widget.material == MusicMaterial.tinted &&
+                                        index >= 0 &&
+                                        index < tints.length
                                     ? tints[index]
                                     : null,
                                 frostedOnly: FrostedMode.of(context),

@@ -21,19 +21,43 @@ bool dark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 Color shade(BuildContext c, double alpha) =>
     (dark(c) ? Colors.white : const Color(0xff17102f)).withValues(alpha: alpha);
 
+enum MusicMaterial {
+  glass,
+  tinted,
+  solid;
+
+  static MusicMaterial parse(String? value) =>
+      values.firstWhere((mode) => mode.name == value, orElse: () => glass);
+}
+
 class FrostedMode extends InheritedWidget {
   final bool active;
-  const FrostedMode(this.active, {required super.child, super.key});
+  final MusicMaterial material;
+  const FrostedMode(
+    this.active, {
+    this.material = MusicMaterial.glass,
+    required super.child,
+    super.key,
+  });
+  static MusicMaterial materialOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FrostedMode>()?.material ??
+      MusicMaterial.glass;
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FrostedMode>()?.active ??
       false;
   @override
-  bool updateShouldNotify(FrostedMode oldWidget) => active != oldWidget.active;
+  bool updateShouldNotify(FrostedMode oldWidget) =>
+      active != oldWidget.active || material != oldWidget.material;
 }
 
 class GlassPerformance extends StatefulWidget {
   final Widget child;
-  const GlassPerformance({required this.child, super.key});
+  final MusicMaterial material;
+  const GlassPerformance({
+    required this.child,
+    this.material = MusicMaterial.glass,
+    super.key,
+  });
   @override
   State<GlassPerformance> createState() => _GlassPerformanceState();
 }
@@ -81,8 +105,11 @@ class _GlassPerformanceState extends State<GlassPerformance> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FrostedMode(_frosted, child: widget.child);
+  Widget build(BuildContext context) => FrostedMode(
+    _frosted || widget.material == MusicMaterial.solid,
+    material: widget.material,
+    child: widget.child,
+  );
 }
 
 class Glass extends StatelessWidget {
@@ -101,29 +128,28 @@ class Glass extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
-    final contrast = MediaQuery.highContrastOf(c),
-        base = dark(c) ? Colors.white : const Color(0xfffcfaff);
-    final frosted = FrostedMode.of(c);
+    final contrast = MediaQuery.highContrastOf(c);
+    final flat = contrast || FrostedMode.of(c) || blur == 0;
+    final mode = FrostedMode.materialOf(c);
     final r = BorderRadius.circular(radius);
+    final colors = Theme.of(c).colorScheme;
+    final surface = tint != null && mode == MusicMaterial.tinted && !flat
+        ? Color.alphaBlend(
+            tint!.withValues(alpha: .15),
+            colors.surfaceContainer,
+          )
+        : colors.surfaceContainer;
     final body = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: r,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            (tint ?? base).withValues(alpha: opacity + (dark(c) ? 0.075 : .45)),
-            base.withValues(alpha: opacity + (dark(c) ? 0 : .26)),
-            base.withValues(alpha: opacity + .035),
-          ],
-        ),
-        border: Border.all(color: shade(c, contrast ? 0.42 : .115)),
+        color: flat ? surface : surface.withValues(alpha: .70),
+        border: Border.all(color: shade(c, contrast ? .45 : .08)),
       ),
       child: Padding(padding: padding, child: child),
     );
     return ClipRRect(
       borderRadius: r,
-      child: blur == 0 || contrast || frosted
+      child: flat
           ? body
           : BackdropFilter(
               filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),

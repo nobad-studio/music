@@ -55,9 +55,12 @@ class _ListeningRoomState extends State<_ListeningRoom> {
           ),
         );
       }
-      final tint = artworkProvider(track) == null
-          ? const Color(0xffa65e38)
-          : tints[artOf(track)];
+      final tinted =
+          FrostedMode.materialOf(context) == MusicMaterial.tinted &&
+          !FrostedMode.of(context) &&
+          !MediaQuery.highContrastOf(context) &&
+          artworkProvider(track) != null;
+      final tint = tinted ? tints[artOf(track)] : Colors.transparent;
       final playing = s.deck?.state.playing == true;
       final size = MediaQuery.sizeOf(context);
       final wide = size.width >= 800 && size.height >= 460;
@@ -216,9 +219,7 @@ class _ListeningRoomState extends State<_ListeningRoom> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (artworkProvider(track) != null &&
-                      !FrostedMode.of(context) &&
-                      !MediaQuery.highContrastOf(context))
+                  if (tinted)
                     Positioned.fill(
                       child: IgnorePointer(
                         child: RepaintBoundary(
@@ -265,7 +266,13 @@ class _ListeningRoomState extends State<_ListeningRoom> {
                                       size: 30,
                                     ),
                                   ),
-                                  const SizedBox(width: 42),
+                                  IconButton(
+                                    tooltip: 'Open play queue',
+                                    onPressed: s.now == null
+                                        ? null
+                                        : s.openQueue,
+                                    icon: const Icon(Icons.queue_music_rounded),
+                                  ),
                                   Expanded(
                                     child: Center(
                                       child: Text(

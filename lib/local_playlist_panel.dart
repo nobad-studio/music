@@ -13,6 +13,7 @@ class LocalPlaylistPanel extends StatefulWidget {
     required this.onExport,
     required this.onChanged,
     this.onImport,
+    this.initialPlaylist,
   });
   final Store store;
   final List<Data> localTracks;
@@ -20,13 +21,23 @@ class LocalPlaylistPanel extends StatefulWidget {
   final ValueChanged<String> onExport;
   final VoidCallback onChanged;
   final VoidCallback? onImport;
+  final String? initialPlaylist;
 
   @override
   State<LocalPlaylistPanel> createState() => _LocalPlaylistPanelState();
 }
 
 class _LocalPlaylistPanelState extends State<LocalPlaylistPanel> {
-  String? _selection;
+  late String? _selection = widget.initialPlaylist;
+
+  @override
+  void didUpdateWidget(covariant LocalPlaylistPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialPlaylist != widget.initialPlaylist) {
+      _selection = widget.initialPlaylist;
+    }
+  }
+
   Map<String, Data> get _local => {
     for (final track in widget.localTracks)
       if (track['path'] is String && (track['path'] as String).isNotEmpty)

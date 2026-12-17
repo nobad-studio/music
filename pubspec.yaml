@@ -68,9 +68,37 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
-    - assets/brand/
+    - assets/brand/nobad-logo.png
+    - assets/brand/nobad-logo-light.png
+    - assets/brand/nobad-mark.png
+    - assets/fonts/OFL-inter.txt
+    - assets/fonts/OFL-manrope.txt
+    - assets/fonts/OFL-notosansdevanagari.txt
+    - assets/fonts/OFL-notosansgurmukhi.txt
+    - assets/fonts/OFL-notosansjp.txt
+    - assets/fonts/OFL-notosanskr.txt
   shaders:
     - assets/cover_glass.frag
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf
+    - family: Noto Sans Devanagari
+      fonts:
+        - asset: assets/fonts/NotoSansDevanagari-Variable.ttf
+    - family: Noto Sans Gurmukhi
+      fonts:
+        - asset: assets/fonts/NotoSansGurmukhi-Variable.ttf
+    - family: Noto Sans JP
+      fonts:
+        - asset: assets/fonts/NotoSansJP-Variable.ttf
+    - family: Noto Sans KR
+      fonts:
+        - asset: assets/fonts/NotoSansKR-Variable.ttf
+
 
   # To add assets to your application, add an assets section, like this:
   # assets:

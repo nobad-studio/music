@@ -179,6 +179,14 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
+      const UINT current_dpi = GetDpiForWindow(hwnd);
+      const UINT dpi = current_dpi == 0 ? 96 : current_dpi;
+      limits->ptMinTrackSize.x = MulDiv(900, dpi, 96);
+      limits->ptMinTrackSize.y = MulDiv(600, dpi, 96);
+      return 0;
+    }
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

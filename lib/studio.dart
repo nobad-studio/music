@@ -543,7 +543,29 @@ class StudioState extends State<Studio> {
   }
 
   final handoff = <String>[];
+  final _manualNext = <String>[];
+
   List<Data> get queue {
+    final automatic = _automaticQueue;
+    if (_manualNext.isEmpty) return automatic;
+    final available = {
+      for (final t in songs)
+        if (t != now &&
+            t['path'] is String &&
+            widget.agent.votes[id(t)]?['like'] != false)
+          t['path'] as String: t,
+    };
+    final prioritized = [
+      for (final path in _manualNext)
+        if (available.containsKey(path)) available[path]!,
+    ];
+    return [
+      ...prioritized,
+      ...automatic.where((t) => !prioritized.contains(t)),
+    ].take(5).toList();
+  }
+
+  List<Data> get _automaticQueue {
     final all = songs;
     if (shuffle && order.isNotEmpty) {
       final picks =
@@ -636,6 +658,7 @@ class StudioState extends State<Studio> {
 
   void setMode(String m) => setState(() {
     handoff.clear();
+    _manualNext.clear();
     mode = m;
   });
   void stop() {
@@ -664,6 +687,7 @@ class StudioState extends State<Studio> {
     body = '';
     recent.clear();
     handoff.clear();
+    _manualNext.clear();
     previousSongs.clear();
     ballots.clear();
     loading = false;
@@ -884,6 +908,7 @@ class StudioState extends State<Studio> {
       if (recent.length >= max(1, songs.length - 1)) recent.clear();
       ballots.removeWhere((k, v) => v == id(t));
       handoff.remove(id(t));
+      _manualNext.remove(t['path']);
       now = t;
       hit = false;
       position = duration = offset = 0;
@@ -1340,28 +1365,64 @@ class StudioState extends State<Studio> {
     }
   }
 
+  void _moveQueuedTrack(List<Data> visible, int from, int to, int expected) {
+    if (revision != expected ||
+        from == to ||
+        from < 0 ||
+        to < 0 ||
+        from >= visible.length ||
+        to >= visible.length) {
+      return;
+    }
+    final current = queue;
+    if (current.length != visible.length ||
+        List.generate(
+          current.length,
+          (i) => current[i]['path'] == visible[i]['path'],
+        ).contains(false)) {
+      return;
+    }
+    final updated = [for (final t in visible) t['path']];
+    if (updated.any((v) => v is! String)) return;
+    final item = updated.removeAt(from);
+    updated.insert(to, item);
+    _manualNext
+      ..clear()
+      ..addAll(updated.cast<String>());
+    changed();
+  }
+
   void openQueue() {
     if (now == null) return;
     showDialog<void>(
       context: context,
+      useRootNavigator: true,
       builder: (dialogContext) => ValueListenableBuilder<int>(
         valueListenable: widget.playback,
         builder: (_, _, _) {
           final upcoming = mounted && now != null ? queue.toList() : <Data>[];
+          final currentRevision = revision;
+          void move(int from, int to) =>
+              _moveQueuedTrack(upcoming, from, to, currentRevision);
           return AlertDialog(
             title: const Text('Play queue'),
             content: SizedBox(
               width: 420,
+              height: upcoming.isEmpty
+                  ? null
+                  : min(340.0, MediaQuery.sizeOf(dialogContext).height * .46),
               child: upcoming.isEmpty
                   ? const Text(
                       'Nothing queued. Add more local tracks to continue.',
                     )
-                  : ListView.builder(
-                      shrinkWrap: true,
+                  : ReorderableListView.builder(
+                      buildDefaultDragHandles: false,
                       itemCount: upcoming.length,
+                      onReorderItem: move,
                       itemBuilder: (_, index) {
                         final track = upcoming[index];
                         return ListTile(
+                          key: ValueKey((track['path'], id(track))),
                           leading: SizedBox.square(
                             dimension: 36,
                             child: TrackArtwork(track),
@@ -1376,10 +1437,46 @@ class StudioState extends State<Studio> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: const Icon(Icons.play_arrow_rounded),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              PopupMenuButton<int>(
+                                tooltip: 'Move ${track['title']}',
+                                onSelected: (destination) =>
+                                    move(index, destination),
+                                itemBuilder: (_) => [
+                                  if (index > 0)
+                                    PopupMenuItem(
+                                      value: index - 1,
+                                      child: const Text('Move up'),
+                                    ),
+                                  if (index + 1 < upcoming.length)
+                                    PopupMenuItem(
+                                      value: index + 1,
+                                      child: const Text('Move down'),
+                                    ),
+                                  if (upcoming.length == 1)
+                                    const PopupMenuItem(
+                                      enabled: false,
+                                      child: Text('Only one track queued'),
+                                    ),
+                                ],
+                              ),
+                              if (upcoming.length > 1)
+                                ReorderableDragStartListener(
+                                  index: index,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(7),
+                                    child: Icon(Icons.drag_handle_rounded),
+                                  ),
+                                ),
+                            ],
+                          ),
                           onTap: () {
                             Navigator.of(dialogContext).pop();
-                            if (mounted) play(track);
+                            if (mounted && revision == currentRevision) {
+                              play(track);
+                            }
                           },
                         );
                       },
