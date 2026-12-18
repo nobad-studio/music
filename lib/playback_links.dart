@@ -77,6 +77,8 @@ const newsLinkHosts = {
   'www.nme.com',
   'pitchfork.com',
   'www.rollingstone.com',
+  // Artist biographies.
+  'en.wikipedia.org',
 };
 
 /// Pages needed to set up a connection (API keys and sign-in).

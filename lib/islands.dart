@@ -202,6 +202,7 @@ extension _Islands on _HomeState {
       VoidCallback onTap, {
       bool selected = false,
       Widget? leading,
+      String? subtitle,
     }) {
       final fg = selected ? scheme.onSurface : scheme.onSurfaceVariant;
       return Tooltip(
@@ -215,13 +216,24 @@ extension _Islands on _HomeState {
             child: AnimatedContainer(
               duration: _ms(context, 220),
               curve: Curves.easeOutCubic,
-              height: 42,
+              height: subtitle == null || rail ? 44 : 52,
               padding: EdgeInsets.symmetric(horizontal: rail ? 0 : 10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppRadius.tile),
-                color: selected
-                    ? scheme.onSurface.withValues(alpha: .09)
-                    : Colors.transparent,
+                // The current page glows softly in brand orange.
+                gradient: selected
+                    ? LinearGradient(
+                        colors: [
+                          AppPalette.brandOrange.withValues(alpha: .22),
+                          scheme.onSurface.withValues(alpha: .05),
+                        ],
+                      )
+                    : null,
+                border: Border.all(
+                  color: selected
+                      ? AppPalette.brandOrange.withValues(alpha: .25)
+                      : Colors.transparent,
+                ),
               ),
               child: Row(
                 mainAxisAlignment: rail
@@ -250,15 +262,32 @@ extension _Islands on _HomeState {
                   if (!rail) ...[
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        title,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.body.copyWith(
-                          color: fg,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.body.copyWith(
+                              color: selected ? scheme.onSurface : fg,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
+                          ),
+                          if (subtitle != null)
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.caption.copyWith(
+                                fontSize: 11.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -280,8 +309,11 @@ extension _Islands on _HomeState {
       child: child,
     );
     final playlists = db?.playlistNames() ?? const <String>[];
-    return SizedBox(
-      width: rail ? 76 : 240,
+    final likedCount = a.votes.values.where((v) => v['like'] == true).length;
+    return AnimatedContainer(
+      duration: _ms(context, 280),
+      curve: Curves.easeOutCubic,
+      width: rail ? 76 : 260,
       child: Glass(
         radius: AppRadius.island,
         tint: AppPalette.smoke,
@@ -291,10 +323,31 @@ extension _Islands on _HomeState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(rail ? 0 : 8, 18, 0, 6),
-              child: Align(
-                alignment: rail ? Alignment.center : Alignment.centerLeft,
-                child: BrandMark(width: rail ? 36 : 160),
+              padding: EdgeInsets.fromLTRB(rail ? 0 : 8, 14, 0, 6),
+              child: Flex(
+                direction: rail ? Axis.vertical : Axis.horizontal,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  BrandMark(width: rail ? 36 : 140),
+                  if (!rail) const Spacer(),
+                  IconButton(
+                    tooltip: sidebarRail
+                        ? 'Expand sidebar'
+                        : 'Collapse sidebar',
+                    onPressed: MediaQuery.sizeOf(context).width < 900
+                        ? null
+                        : () => redraw(() {
+                            sidebarRail = !sidebarRail;
+                            db?.put('sidebarRail', '$sidebarRail');
+                          }),
+                    icon: Icon(
+                      rail
+                          ? Icons.keyboard_double_arrow_right_rounded
+                          : Icons.keyboard_double_arrow_left_rounded,
+                      size: 18,
+                    ),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -304,6 +357,7 @@ extension _Islands on _HomeState {
                   for (final (t, i, p) in [
                     ('Home', Icons.home_rounded, 0),
                     ('Search', Icons.search_rounded, 5),
+                    ('Discover', Icons.explore_rounded, 8),
                     ('Your Library', Icons.library_music_rounded, 1),
                     ('DJ', Icons.graphic_eq_rounded, 4),
                   ])
@@ -314,7 +368,7 @@ extension _Islands on _HomeState {
                       selected: page == p,
                     ),
                   label(
-                    'Your playlists',
+                    'Your Library',
                     action: IconButton(
                       tooltip: 'New playlist',
                       visualDensity: VisualDensity.compact,
@@ -329,13 +383,24 @@ extension _Islands on _HomeState {
                       filter = 0;
                       go(1);
                     },
-                    leading: tileIcon(
-                      const Icon(
-                        Icons.favorite_rounded,
-                        size: 16,
-                        color: Colors.black,
+                    subtitle: 'Playlist · $likedCount songs',
+                    selected: page == 1 && filter == 0,
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadius.artwork),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [AppPalette.brandOrange, Color(0xff4a1f5c)],
+                        ),
                       ),
-                      AppPalette.brandOrange,
+                      child: const Icon(
+                        Icons.favorite_rounded,
+                        size: 17,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                   for (final name in playlists.take(rail ? 3 : 8))
@@ -343,8 +408,9 @@ extension _Islands on _HomeState {
                       name,
                       Icons.queue_music_rounded,
                       () => go(1),
+                      subtitle: 'Playlist · ${db!.playlist(name).length} songs',
                       leading: SizedBox.square(
-                        dimension: 30,
+                        dimension: 36,
                         child: db!.playlist(name).isEmpty
                             ? tileIcon(
                                 Icon(
@@ -373,6 +439,11 @@ extension _Islands on _HomeState {
                     () => go(3),
                     selected: page == 3,
                   ),
+                  item(
+                    'Sound & effects',
+                    Icons.equalizer_rounded,
+                    () => studio.currentState?.soundControls(),
+                  ),
                 ],
               ),
             ),
@@ -399,6 +470,26 @@ extension _Islands on _HomeState {
 
   // ───────────────────────── Header ─────────────────────────
 
+  Widget _navArrow(IconData icon, String tip, VoidCallback? onTap) => Tooltip(
+    message: tip,
+    child: Material(
+      color: Colors.black.withValues(alpha: onTap == null ? .25 : .5),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 34,
+          child: Icon(
+            icon,
+            size: 24,
+            color: AppPalette.bone.withValues(alpha: onTap == null ? .35 : 1),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget islandHeader() {
     final width = MediaQuery.sizeOf(context).width;
     final phone = width < 600, narrow = width < 900;
@@ -410,18 +501,43 @@ extension _Islands on _HomeState {
           if (phone) ...[
             const BrandMark(width: 34),
             const SizedBox(width: AppSpacing.x2),
+          ] else ...[
+            _navArrow(
+              Icons.chevron_left_rounded,
+              'Go back',
+              backPages.isEmpty ? null : goBack,
+            ),
+            const SizedBox(width: 6),
+            _navArrow(
+              Icons.chevron_right_rounded,
+              'Go forward',
+              forwardPages.isEmpty ? null : goForward,
+            ),
+            const SizedBox(width: 12),
           ],
           Expanded(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
+              constraints: const BoxConstraints(maxWidth: 540),
               child: AnimatedContainer(
                 duration: _ms(context, 220),
-                height: 44,
+                height: 48,
                 decoration: BoxDecoration(
-                  color: scheme.onSurface.withValues(
-                    alpha: searchFocus.hasFocus ? .11 : .07,
-                  ),
+                  color: searchFocus.hasFocus
+                      ? Colors.black.withValues(alpha: .55)
+                      : scheme.onSurface.withValues(alpha: .08),
                   borderRadius: BorderRadius.circular(AppRadius.round),
+                  // Focus lights the pill with a soft orange glow.
+                  boxShadow: searchFocus.hasFocus
+                      ? [
+                          BoxShadow(
+                            color: AppPalette.brandOrange.withValues(
+                              alpha: .28,
+                            ),
+                            blurRadius: 22,
+                            spreadRadius: 1,
+                          ),
+                        ]
+                      : const [],
                   border: Border.all(
                     color: searchFocus.hasFocus
                         ? AppPalette.brandOrange.withValues(alpha: .7)
@@ -453,11 +569,21 @@ extension _Islands on _HomeState {
                       hintText: page == 1
                           ? 'Filter your library'
                           : 'Search music',
+                      contentPadding: const EdgeInsets.only(top: 14),
                       hintStyle: AppType.body.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
-                      contentPadding: const EdgeInsets.only(top: 12),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      prefixIcon: AnimatedSwitcher(
+                        duration: _ms(context, 200),
+                        child: Icon(
+                          Icons.search_rounded,
+                          key: ValueKey(searchFocus.hasFocus),
+                          size: 22,
+                          color: searchFocus.hasFocus
+                              ? AppPalette.brandOrange
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
                       suffixIcon: search.text.isNotEmpty
                           ? IconButton(
                               tooltip: 'Clear search',
@@ -498,6 +624,11 @@ extension _Islands on _HomeState {
           ),
 
           const SizedBox(width: AppSpacing.x2),
+          IconButton(
+            tooltip: 'Refresh music data (F5)',
+            onPressed: busy ? null : refreshData,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           if (!narrow)
             TextButton.icon(
               onPressed: busy ? null : conductor,

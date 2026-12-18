@@ -32,6 +32,7 @@ import 'tags.dart';
 
 part 'deck.dart';
 part 'immersive.dart';
+part 'sound.dart';
 
 String? preparedStem(Data track, String kind) {
   final saved = track[kind == 'vocals' ? 'stemVocals' : 'stemBacking'];
@@ -299,7 +300,7 @@ class StudioState extends State<Studio> {
     }
   }
 
-  String eq = 'Flat';
+  late SoundFx fx = SoundFx.fromJson(store?.get('sound'));
   final previousSongs = <Data>[];
   final order = <String>[];
   Data? get selection => now ?? songs.firstOrNull;
@@ -408,127 +409,6 @@ class StudioState extends State<Studio> {
     }
   }
 
-  static const filters = {
-    'Flat': '',
-    'Warm': 'lavfi=[bass=g=4:f=130,treble=g=-1.5]',
-    'Vocal': 'lavfi=[equalizer=f=2500:t=q:w=1:g=3]',
-    'Bright': 'lavfi=[treble=g=3:f=5500]',
-    'Deep bass': 'lavfi=[bass=g=6:f=90,alimiter=limit=0.96]',
-  };
-  Future<void> applySound(Player p) async {
-    await p.setRate(speed);
-    if (p.platform is NativePlayer) {
-      try {
-        await (p.platform as NativePlayer).setProperty('af', filters[eq]!);
-      } catch (_) {
-        tell('Audio filter unavailable on this device.');
-      }
-    }
-  }
-
-  Future<void> soundControls() => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (ctx) => SingleChildScrollView(
-      child: StatefulBuilder(
-        builder: (ctx, refresh) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(25, 0, 25, 30),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Sound controls',
-                  style: Theme.of(ctx).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final name in filters.keys)
-                      ChoiceChip(
-                        label: Text(name),
-                        selected: eq == name,
-                        onSelected: (_) {
-                          refresh(() => eq = name);
-                          if (deck != null) applySound(deck!);
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text('Playback speed  ·  ${speed.toStringAsFixed(2)}×'),
-                Slider(
-                  min: .75,
-                  max: 1.5,
-                  divisions: 15,
-                  value: speed,
-                  onChanged: (v) {
-                    refresh(() => speed = v);
-                    deck?.setRate(v);
-                  },
-                ),
-                const Text('DJ voice'),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final label in ['Silent', 'Title', 'Radio'])
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: host == label,
-                        onSelected: (_) => refresh(() => host = label),
-                      ),
-                  ],
-                ),
-                Text('Crossfade · $crossfade seconds'),
-                Slider(
-                  min: 0,
-                  max: 10,
-                  divisions: 10,
-                  value: crossfade.toDouble(),
-                  onChanged: (v) => refresh(() => crossfade = v.round()),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Match close tempos'),
-                  subtitle: const Text(
-                    'Uses BPM and beat markers when available',
-                  ),
-                  value: beatSync,
-                  onChanged: (v) => refresh(() => beatSync = v),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Live stem transitions'),
-                  subtitle: const Text(
-                    'Blend vocals into the next backing track when both stems are ready',
-                  ),
-                  value: store?.get('liveStems') == 'true',
-                  onChanged: store == null
-                      ? null
-                      : (v) => refresh(
-                          () => store!.put('liveStems', v.toString()),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Auto DJ'),
-                  subtitle: const Text('Plan the next track and crossfade'),
-                  value: auto,
-                  onChanged: (v) {
-                    refresh(() => auto = v);
-                    changed();
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
   List<Line> lines = [];
   Store? get store => widget.store;
   int section = 0;
@@ -802,14 +682,19 @@ class StudioState extends State<Studio> {
     }
   }
 
-  Future<void> setLyrics(String raw, String from, int rev) async {
+  Future<void> setLyrics(
+    String raw,
+    String from,
+    int rev, {
+    bool save = true,
+  }) async {
     if (rev != revision || now == null || !mounted) return;
     setState(() {
       body = raw;
       provider = from;
       lines = parseLyrics(raw);
     });
-    store?.saveLyrics(now!, raw, offset, from);
+    if (save) store?.saveLyrics(now!, raw, offset, from);
     widget.playback.value++;
   }
 
@@ -822,14 +707,12 @@ class StudioState extends State<Studio> {
     await setLyrics(body, provider, revision);
   }
 
+  /// Loads lyrics for the playing song: saved, embedded or a sidecar file
+  /// first, then online for every song. [web] forces the online search.
   Future<void> getLyrics(bool web) async {
     final rev = revision, t = now!;
     try {
-      if (web) {
-        final raw = await fetchText(t, duration ~/ 1000);
-        if (raw.isEmpty) throw StateError('No lyrics');
-        await setLyrics(raw, 'LRCLIB', rev);
-      } else {
+      if (!web) {
         final cached = store?.lyricsFor(t);
         offset = cached?['offset'] ?? 0;
         if (cached != null) {
@@ -840,14 +723,41 @@ class StudioState extends State<Studio> {
           await setLyrics(t['embedded'], 'Embedded', rev);
           return;
         }
-
-        if (t['path'] is! String) return;
-        final local = await sidecar(t['path']);
-        if (local != null) await setLyrics(local, 'Sidecar', rev);
+        if (t['path'] is String) {
+          final local = await sidecar(t['path']);
+          if (local != null) {
+            await setLyrics(local, 'Sidecar', rev);
+            return;
+          }
+        }
+      }
+      if (!web && !lyricsOnline) return;
+      // The full song length, not a preview clip's, matches the lyrics.
+      var seconds = t['seconds'] is num ? (t['seconds'] as num).round() : 0;
+      for (var i = 0; seconds == 0 && i < 20 && rev == revision; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (t['path'] is String || t['stream'] is String) {
+          seconds = duration ~/ 1000;
+        }
+      }
+      if (rev != revision) return;
+      final found = await findLyrics(t, seconds);
+      if (found == null) throw StateError('No lyrics');
+      final preview = t['path'] is! String && t['stream'] is! String;
+      if (preview) {
+        // A 30-second clip starts mid-song, so timings would not line up.
+        await setLyrics(
+          found.$1.replaceAll(RegExp(r'\[\d+:\d{2}(?:[.:]\d{1,3})?\]'), ''),
+          '${found.$2} (preview, not synced)',
+          rev,
+          save: false,
+        );
+      } else {
+        await setLyrics(found.$1, found.$2, rev);
       }
     } catch (_) {
-      if (rev == revision) {
-        tell('No verified lyrics. Attach an LRC or text file.');
+      if (rev == revision && web) {
+        tell('No lyrics found online. Attach an LRC or text file.');
       }
     }
   }
@@ -908,7 +818,7 @@ class StudioState extends State<Studio> {
           await next.dispose();
           return;
         }
-        if (speed != 1 || eq != 'Flat') await applySound(next);
+        if (speed != 1 || fx.active) await applySound(next);
         if (fade &&
             beatSync &&
             now?['bpm'] is num &&
@@ -959,7 +869,7 @@ class StudioState extends State<Studio> {
       lines = [];
       store?.event(t, 'start', mode: mode);
       unawaited(announce(t));
-      unawaited(getLyrics(t['path'] is! String));
+      unawaited(getLyrics(false));
       var heard = 0, previous = 0;
       final blendMs = crossfade * 1000;
 

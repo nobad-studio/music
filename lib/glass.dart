@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'agent.dart';
+import 'discovery.dart' show appleSearch;
 import 'design/tokens.dart';
 
 const tints = [
@@ -134,10 +135,11 @@ class Glass extends StatelessWidget {
         (dark(c) ? AppPalette.darkSurface3 : AppPalette.lightNeutral[4]);
     final frosted = FrostedMode.of(c);
     final r = BorderRadius.circular(radius);
+    final liquid = clear && !contrast;
     final body = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: r,
-        color: clear && !contrast
+        color: liquid
             ? base.withValues(alpha: opacity)
             : Color.alphaBlend(
                 base.withValues(
@@ -145,42 +147,118 @@ class Glass extends StatelessWidget {
                 ),
                 surface,
               ),
-        border: Border.all(
-          color: shade(
-            c,
-            contrast
-                ? .42
-                : (AppGlass.borderOpacityMin + AppGlass.borderOpacityMax) / 2,
-          ),
-        ),
+        border: liquid
+            ? null
+            : Border.all(
+                color: shade(
+                  c,
+                  contrast
+                      ? .42
+                      : (AppGlass.borderOpacityMin +
+                                AppGlass.borderOpacityMax) /
+                            2,
+                ),
+              ),
       ),
       child: Stack(
         children: [
+          // Liquid glass: a soft sheen falls from the top-left, as light
+          // would on a curved pane of water.
+          if (liquid)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: r,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: const Alignment(.4, .4),
+                      colors: [
+                        Colors.white.withValues(alpha: .09),
+                        Colors.white.withValues(alpha: .02),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                      stops: const [0, .35, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           // Rows inside keep their ink ripples above the tint.
           Material(
             type: MaterialType.transparency,
             child: Padding(padding: padding, child: child),
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: 1,
-            child: ColoredBox(color: Colors.white.withValues(alpha: .1)),
-          ),
+          if (liquid)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _LiquidEdge(radius)),
+              ),
+            )
+          else
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 1,
+              child: ColoredBox(color: Colors.white.withValues(alpha: .1)),
+            ),
         ],
       ),
     );
+    // Saturating what is behind makes colour bleed through like real glass.
+    final filter = liquid
+        ? ui.ImageFilter.compose(
+            outer: const ColorFilter.matrix(_saturate),
+            inner: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          )
+        : ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur);
     return ClipRRect(
       borderRadius: r,
       child: blur == 0 || contrast || frosted
           ? body
-          : BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: body,
-            ),
+          : BackdropFilter(filter: filter, child: body),
     );
   }
+}
+
+const _saturate = <double>[
+  1.45, -.38, -.07, 0, 0, //
+  -.12, 1.19, -.07, 0, 0, //
+  -.12, -.38, 1.5, 0, 0, //
+  0, 0, 0, 1, 0,
+];
+
+/// A rim of light: bright where light hits (top-left and bottom-right),
+/// nearly clear on the other edges.
+class _LiquidEdge extends CustomPainter {
+  final double radius;
+  _LiquidEdge(this.radius);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(.75);
+    final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: .38),
+            Colors.white.withValues(alpha: .06),
+            Colors.white.withValues(alpha: .04),
+            Colors.white.withValues(alpha: .2),
+          ],
+          stops: const [0, .3, .7, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LiquidEdge old) => old.radius != radius;
 }
 
 class Atmosphere extends StatelessWidget {
@@ -308,22 +386,103 @@ class Trace extends CustomPainter {
       old.color != color;
 }
 
+/// Image hosts of the music services the app reads from.
+const _artHosts = [
+  'mzstatic.com',
+  'dzcdn.net',
+  'audius.co',
+  'ytimg.com',
+  'scdn.co',
+  'sndcdn.com',
+  'coverartarchive.org',
+  'archive.org',
+  'bcbits.com',
+  'wikimedia.org',
+];
+
 ImageProvider? artworkProvider(Data track) {
   final file = track['cover'];
   if (file is String) return FileImage(File(file));
-  final remote = Uri.tryParse(track['artwork']?.toString() ?? '');
+  final found = _artFound[_artKey(track)];
+  final remote = Uri.tryParse(track['artwork']?.toString() ?? found ?? '');
   if (remote != null &&
       remote.scheme == 'https' &&
-      remote.host.endsWith('.mzstatic.com')) {
+      remote.host.isNotEmpty &&
+      // Covers from a service we fetched (e.g. Audius nodes) or a known CDN.
+      (track['source'] != null ||
+          found != null ||
+          _artHosts.any(
+            (h) => remote.host == h || remote.host.endsWith('.$h'),
+          ))) {
     return NetworkImage(remote.toString());
   }
   return null;
 }
 
-class TrackArtwork extends StatelessWidget {
+String _artKey(Data t) => '${t['artist']}|${t['title']}'.toLowerCase();
+final _artFound = <String, String?>{};
+final _artTried = <String>{};
+Future<void> _artQueue = Future.value();
+
+/// Online cover lookups stay off under `flutter test`.
+final artworkLookup = !Platform.environment.containsKey('FLUTTER_TEST');
+
+/// Looks up a missing cover on Apple Music, one request at a time so the
+/// service is not flooded when a long list scrolls by.
+Future<void> _findCover(Data t) {
+  final key = _artKey(t);
+  if (!_artTried.add(key)) return Future.value();
+  return _artQueue = _artQueue.then((_) async {
+    try {
+      final hits = await appleSearch('${t['artist']} ${t['title']}', limit: 4);
+      final match =
+          hits.where((h) => id(h) == id(t)).firstOrNull ??
+          hits
+              .where((h) => clean(h['artist']) == clean(t['artist']))
+              .firstOrNull;
+      _artFound[key] = match?['artwork'];
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  });
+}
+
+class TrackArtwork extends StatefulWidget {
   final Data track;
   final double radius;
   const TrackArtwork(this.track, {this.radius = 9, super.key});
+  @override
+  State<TrackArtwork> createState() => _TrackArtworkState();
+}
+
+class _TrackArtworkState extends State<TrackArtwork> {
+  Data get track => widget.track;
+  double get radius => widget.radius;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeFind();
+  }
+
+  @override
+  void didUpdateWidget(TrackArtwork old) {
+    super.didUpdateWidget(old);
+    if (_artKey(old.track) != _artKey(track)) _maybeFind();
+  }
+
+  void _maybeFind() {
+    if (!artworkLookup ||
+        artworkProvider(track) != null ||
+        '${track['artist'] ?? ''}'.isEmpty ||
+        '${track['title'] ?? ''}'.isEmpty ||
+        _artTried.contains(_artKey(track))) {
+      return;
+    }
+    _findCover(track).then((_) {
+      if (mounted && _artFound[_artKey(track)] != null) setState(() {});
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final hash = _stableHash('${track['artist']}|${track['title']}');

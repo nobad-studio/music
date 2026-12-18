@@ -163,7 +163,188 @@ class _HoverCardState extends State<_HoverCard> {
   }
 }
 
+/// A horizontal row with round arrow buttons that page left and right.
+/// The arrows appear only when there is more to see in that direction.
+class _ArrowRow extends StatefulWidget {
+  final double height;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final double gap;
+  const _ArrowRow({
+    required this.height,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.gap = 0,
+  });
+  @override
+  State<_ArrowRow> createState() => _ArrowRowState();
+}
+
+class _ArrowRowState extends State<_ArrowRow> {
+  final scroll = ScrollController();
+  bool canBack = false, canForward = false, hover = false;
+
+  @override
+  void initState() {
+    super.initState();
+    scroll.addListener(_measure);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _measure() {
+    if (!mounted || !scroll.hasClients) return;
+    final p = scroll.position;
+    final back = p.pixels > 4, forward = p.pixels < p.maxScrollExtent - 4;
+    if (back != canBack || forward != canForward) {
+      setState(() {
+        canBack = back;
+        canForward = forward;
+      });
+    }
+  }
+
+  void _page(int dir) {
+    if (!scroll.hasClients) return;
+    final p = scroll.position;
+    scroll.animateTo(
+      (p.pixels + dir * p.viewportDimension * .85).clamp(0, p.maxScrollExtent),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Widget _arrow(int dir, bool show) => Align(
+    alignment: dir < 0 ? Alignment.centerLeft : Alignment.centerRight,
+    child: AnimatedOpacity(
+      opacity: show ? (hover ? 1 : .75) : 0,
+      duration: const Duration(milliseconds: 180),
+      child: IgnorePointer(
+        ignoring: !show,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Tooltip(
+            message: dir < 0 ? 'Scroll left' : 'Scroll right',
+            child: Material(
+              color: Colors.black.withValues(alpha: .72),
+              shape: CircleBorder(
+                side: BorderSide(color: Colors.white.withValues(alpha: .15)),
+              ),
+              elevation: 6,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _page(dir),
+                child: SizedBox.square(
+                  dimension: 38,
+                  child: Icon(
+                    dir < 0
+                        ? Icons.chevron_left_rounded
+                        : Icons.chevron_right_rounded,
+                    color: AppPalette.bone,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => hover = true),
+    onExit: (_) => setState(() => hover = false),
+    child: SizedBox(
+      height: widget.height,
+      child: Stack(
+        children: [
+          NotificationListener<ScrollMetricsNotification>(
+            onNotification: (_) {
+              _measure();
+              return false;
+            },
+            child: ListView.separated(
+              controller: scroll,
+              scrollDirection: Axis.horizontal,
+              itemCount: widget.itemCount,
+              separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+              itemBuilder: widget.itemBuilder,
+            ),
+          ),
+          _arrow(-1, canBack),
+          _arrow(1, canForward),
+        ],
+      ),
+    ),
+  );
+}
+
 extension _DiscoverUi on _HomeState {
+  /// Reloads charts, news and connected services. Spotify data is merged
+  /// into your history and likes so mixes learn from it.
+  Future<void> refreshData({bool quiet = false}) async {
+    redraw(feeds.clear);
+    unawaited(scanExports());
+    final synced = await syncSpotify();
+    if (!quiet && mounted) {
+      message(
+        synced > 0
+            ? 'Refreshed. $synced songs updated from Spotify.'
+            : 'Refreshed charts, releases and news.',
+      );
+    }
+  }
+
+  /// Pulls top, recent and liked tracks from Spotify. Returns how many
+  /// songs were added or updated, 0 when Spotify is not connected.
+  Future<int> syncSpotify() async {
+    if (!online) return 0;
+    String? token;
+    try {
+      token = await spotifyAccess();
+    } catch (_) {}
+    if (token == null || token.isEmpty) return 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final got = await Future.wait([
+      spotifyRecent(token).catchError((Object _) => <Data>[]),
+      spotifyTop(token).catchError((Object _) => <Data>[]),
+      spotifyTop(token, range: 'short_term').catchError((Object _) => <Data>[]),
+      spotifyLiked(token).catchError((Object _) => <Data>[]),
+    ]);
+    final batch = Agent();
+    for (final (i, list) in got.take(3).indexed) {
+      for (final t in list) {
+        final played = DateTime.tryParse('${t['playedAt'] ?? ''}');
+        batch.history[id(t)] = {
+          ...t,
+          'count': i == 0 ? 1 : 3,
+          'date': played?.millisecondsSinceEpoch ?? now,
+        };
+      }
+    }
+    batch.sites.add('open.spotify.com');
+    if (!mounted) return 0;
+    final liked = got[3];
+    change(() {
+      a.merge(batch);
+      for (final t in liked) {
+        a.votes.putIfAbsent(id(t), () => {...t, 'like': true});
+      }
+    }, imported: true);
+    feeds['spotify:top'] = Future.value(got[1]);
+    feeds['spotify:recent'] = Future.value(got[0]);
+    db?.put('spotifySynced', '$now');
+    return batch.history.length + liked.length;
+  }
+
   String get region => db?.get('region') ?? localRegion();
 
   set region(String cc) {
@@ -299,11 +480,10 @@ extension _DiscoverUi on _HomeState {
                     key: const ValueKey('loading'),
                     child: _placeholderShelf(),
                   )
-                : SizedBox(
+                : KeyedSubtree(
                     key: const ValueKey('ready'),
-                    height: 232,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
+                    child: _ArrowRow(
+                      height: 232,
                       itemCount: items.length,
                       itemBuilder: (context, i) => _HoverCard(
                         track: items[i],
@@ -399,83 +579,80 @@ extension _DiscoverUi on _HomeState {
               ),
             ),
           ),
-          SizedBox(
+          _ArrowRow(
             height: 150,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) {
-                final n = items[i];
-                return SizedBox(
-                  width: 300,
-                  child: _Press(
-                    radius: AppRadius.card,
-                    semantics: n['title'],
-                    onTap: () => open(Uri.parse(n['link'])),
-                    child: Ink(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                        color: scheme.onSurface.withValues(alpha: .06),
-                        border: Border.all(
-                          color: scheme.onSurface.withValues(alpha: .07),
-                        ),
+            itemCount: items.length,
+            gap: 10,
+            itemBuilder: (context, i) {
+              final n = items[i];
+              return SizedBox(
+                width: 300,
+                child: _Press(
+                  radius: AppRadius.card,
+                  semantics: n['title'],
+                  onTap: () => open(Uri.parse(n['link'])),
+                  child: Ink(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                      color: scheme.onSurface.withValues(alpha: .06),
+                      border: Border.all(
+                        color: scheme.onSurface.withValues(alpha: .07),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppPalette.brandOrange,
-                                  shape: BoxShape.circle,
-                                ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: AppPalette.brandOrange,
+                                shape: BoxShape.circle,
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                n['publisher'],
-                                style: AppType.caption.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              n['publisher'],
+                              style: AppType.caption.copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
-                              const Spacer(),
-                              Text(
-                                _ago(n['time'] as int),
-                                style: AppType.caption.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            n['title'],
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.bodyStrong.copyWith(height: 1.3),
-                          ),
-                          const SizedBox(height: 4),
-                          Expanded(
-                            child: Text(
-                              n['summary'],
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const Spacer(),
+                            Text(
+                              _ago(n['time'] as int),
                               style: AppType.caption.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          n['title'],
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.bodyStrong.copyWith(height: 1.3),
+                        ),
+                        const SizedBox(height: 4),
+                        Expanded(
+                          child: Text(
+                            n['summary'],
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.caption.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ],
       );

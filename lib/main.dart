@@ -25,6 +25,8 @@ import 'agent.dart';
 import 'services.dart';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart'
+    show kBackMouseButton, kForwardMouseButton;
 
 import 'design/theme.dart';
 import 'design/tokens.dart';
@@ -41,12 +43,14 @@ import 'music_phone_nav.dart';
 import 'local_playlist_panel.dart';
 import 'discovery.dart';
 import 'history_finder.dart';
+import 'spotify_data.dart';
 
 part 'shell.dart';
 part 'browse.dart';
 part 'islands.dart';
 part 'discover_ui.dart';
 part 'suggest.dart';
+part 'pages.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -119,6 +123,10 @@ class _HomeState extends State<Home> {
   late Agent a = widget.agent;
   int page = 0, filter = 0, nowTab = 0, homeFilter = 0;
   bool nowPanel = true;
+  String discoverGenre = 'pop';
+  final artistCache = <String, Future<Data>>{};
+  late bool sidebarRail = db?.get('sidebarRail') == 'true';
+  final backPages = <int>[], forwardPages = <int>[];
   int suggestTicket = 0;
   final feeds = <String, Future<List<Data>>>{};
   String status = '', profile = '';
@@ -293,6 +301,14 @@ class _HomeState extends State<Home> {
       WidgetsBinding.instance.addPostFrameCallback((_) => evaluate());
       refreshKeys();
       if (online) {
+        // Fresh charts and Spotify data on start, then every 30 minutes.
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => unawaited(refreshData(quiet: true)),
+        );
+        dataTimer = Timer.periodic(
+          const Duration(minutes: 30),
+          (_) => refreshData(quiet: true),
+        );
         // Offer exports already on this PC, and keep a daily history copy.
         unawaited(scanExports());
         unawaited(backupHistory(db!.db).catchError((_) => null));
@@ -300,7 +316,7 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Timer? maintenance;
+  Timer? maintenance, dataTimer;
   void _searchFocusChanged() {
     if (mounted) setState(() {});
   }
@@ -694,6 +710,7 @@ class _HomeState extends State<Home> {
   void dispose() {
     playback.dispose();
     maintenance?.cancel();
+    dataTimer?.cancel();
     searchFocus.removeListener(_searchFocusChanged);
     search.dispose();
     searchFocus.dispose();
@@ -1094,7 +1111,7 @@ class _HomeState extends State<Home> {
     final name = await spotify(token);
     if (mounted) setState(() => profile = name);
   });
-  Widget track(Data t, bool wide) {
+  Widget track(Data t, bool wide, [int? index, List<Data>? list]) {
     final k = id(t), q = "${t['artist']} ${t['title']}";
     final rating = a.votes[k];
     final apple = Uri.tryParse(t['apple']?.toString() ?? '');
@@ -1106,21 +1123,27 @@ class _HomeState extends State<Home> {
         : null;
 
     void vote(bool like) => rate(t, like);
+    final numbered = index != null;
     final detail = [
       t['artist'],
-      if (t['album'] != null && wide) t['album'],
+      if (t['album'] != null && wide && !numbered) t['album'],
       if (t['arm'] != null) t['arm'],
       if (t['count'] != null) "${t['count']} plays",
       if (t['source'] != null && t['path'] is! String)
         t['stream'] != null ? '${t['source']} full track' : '${t['source']}',
     ].join('  ·  ');
+    final playing = studio.currentState?.now;
+    final isNow = playing != null && id(playing) == k;
     return InkWell(
       key: ValueKey(k),
-      onTap: () => playHere(t),
+      onTap: () => playHere(t, list, index ?? 0),
       borderRadius: BorderRadius.circular(AppRadius.artwork),
       child: Container(
-        height: 56,
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        height: numbered ? 60 : 56,
+        padding: EdgeInsets.symmetric(
+          vertical: 6,
+          horizontal: numbered ? 8 : 0,
+        ),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
@@ -1131,9 +1154,22 @@ class _HomeState extends State<Home> {
         ),
         child: Row(
           children: [
+            if (numbered)
+              SizedBox(
+                width: 32,
+                child: isNow
+                    ? const Bars(size: 16)
+                    : Text(
+                        '${index + 1}',
+                        style: AppType.numeric.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+              ),
             SizedBox.square(dimension: 40, child: TrackArtwork(t, radius: 6)),
             const SizedBox(width: 10),
             Expanded(
+              flex: 5,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1142,7 +1178,9 @@ class _HomeState extends State<Home> {
                     t['title'],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.bodyStrong,
+                    style: AppType.bodyStrong.copyWith(
+                      color: isNow ? AppPalette.brandOrange : null,
+                    ),
                   ),
                   Text(
                     detail,
@@ -1157,6 +1195,30 @@ class _HomeState extends State<Home> {
                 ],
               ),
             ),
+            if (numbered && wide)
+              Expanded(
+                flex: 3,
+                child: Text(
+                  '${t['album'] ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.caption.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            if (numbered)
+              SizedBox(
+                width: 56,
+                child: Text(
+                  _len(t['seconds']),
+                  textAlign: TextAlign.right,
+                  style: AppType.numeric.copyWith(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             // Every row plays here: owned files, full streams or previews.
             IconButton(
               tooltip: 'Play song',
@@ -1355,8 +1417,12 @@ class _HomeState extends State<Home> {
           ),
           ...searchBrowse(wide),
         ] else ...[
+          if (query == catalogQuery && catalogResults.isNotEmpty)
+            ...richResults(catalogResults.values.toList(), wide),
           section(
-            'Results',
+            query == catalogQuery && catalogResults.isNotEmpty
+                ? 'All songs'
+                : 'Results',
             TextButton.icon(
               onPressed: busy ? null : () => dig(search.text),
               icon: const Icon(Icons.travel_explore_rounded, size: 17),
@@ -1388,6 +1454,7 @@ class _HomeState extends State<Home> {
             ),
         ],
       ],
+      if (page == 8) ...discoverPage(wide),
       if (page == 0 && query.isEmpty) ...[
         if (a.web.isEmpty) ...homeTop(wide),
         if (a.web.isNotEmpty || status.isNotEmpty)
@@ -1483,6 +1550,7 @@ class _HomeState extends State<Home> {
               ),
           ],
         ),
+      if (page == 1 && wide && visible.isNotEmpty) listHeader(wide),
       if (page == 1 && visible.isEmpty)
         Text(
           query.isNotEmpty

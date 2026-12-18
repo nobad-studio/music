@@ -3,14 +3,39 @@ part of 'main.dart';
 extension _Shell on _HomeState {
   void go(int v) {
     redraw(() {
-      page = v;
+      _visit(v);
       search.clear();
+    });
+  }
+
+  /// Records the page being left so Back can return to it.
+  void _visit(int v) {
+    if (v == page) return;
+    backPages.add(page);
+    if (backPages.length > 50) backPages.removeAt(0);
+    forwardPages.clear();
+    page = v;
+  }
+
+  void goBack() {
+    if (backPages.isEmpty) return;
+    redraw(() {
+      forwardPages.add(page);
+      page = backPages.removeLast();
+    });
+  }
+
+  void goForward() {
+    if (forwardPages.isEmpty) return;
+    redraw(() {
+      backPages.add(page);
+      page = forwardPages.removeLast();
     });
   }
 
   /// Opens the Search page, keeping any text typed so far.
   void openSearch() {
-    redraw(() => page = 5);
+    redraw(() => _visit(5));
     searchFocus.requestFocus();
   }
 
@@ -323,8 +348,11 @@ extension _Shell on _HomeState {
         wide ? 24 : 105,
       ),
       itemCount: top.length + (page <= 1 || page == 5 ? visible.length : 0),
-      itemBuilder: (_, i) =>
-          i < top.length ? top[i] : track(visible[i - top.length], wide),
+      itemBuilder: (_, i) => i < top.length
+          ? top[i]
+          : page == 1 && wide
+          ? track(visible[i - top.length], wide, i - top.length, visible)
+          : track(visible[i - top.length], wide),
     );
     final content = IndexedStack(
       index: page == 4 ? 1 : 0,
@@ -361,6 +389,9 @@ extension _Shell on _HomeState {
             studio.currentState?.previous(),
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
             openSearch,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): goBack,
+        const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true):
+            goForward,
         const SingleActivator(LogicalKeyboardKey.space, control: true): () =>
             studio.currentState?.toggle(),
         const SingleActivator(
@@ -376,144 +407,157 @@ extension _Shell on _HomeState {
       },
       child: Focus(
         autofocus: true,
-        child: Scaffold(
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              aura(),
-              SafeArea(
-                child: wide
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  islandSidebar(size.width < 900),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Glass(
-                                      radius: AppRadius.island,
-                                      tint: AppPalette.smoke,
-                                      clear: true,
-                                      opacity: .38,
-                                      child: Column(
-                                        children: [
-                                          Padding(
-                                            padding: const EdgeInsets.fromLTRB(
-                                              20,
-                                              6,
-                                              12,
-                                              0,
+        // Mouse side buttons move back and forward, as in a browser.
+        child: Listener(
+          onPointerDown: (e) {
+            if (e.buttons & kBackMouseButton != 0) goBack();
+            if (e.buttons & kForwardMouseButton != 0) goForward();
+          },
+          child: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                aura(),
+                SafeArea(
+                  child: wide
+                      ? Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    islandSidebar(
+                                      size.width < 900 || sidebarRail,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Glass(
+                                        radius: AppRadius.island,
+                                        tint: AppPalette.smoke,
+                                        clear: true,
+                                        opacity: .38,
+                                        child: Column(
+                                          children: [
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    20,
+                                                    6,
+                                                    12,
+                                                    0,
+                                                  ),
+                                              child: islandHeader(),
                                             ),
-                                            child: islandHeader(),
-                                          ),
-                                          if (busy)
-                                            const LinearProgressIndicator(
-                                              minHeight: 2,
-                                            ),
-                                          Expanded(child: content),
-                                        ],
+                                            if (busy)
+                                              const LinearProgressIndicator(
+                                                minHeight: 2,
+                                              ),
+                                            Expanded(child: content),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  // The Now playing island slides in from the right.
-                                  AnimatedSize(
-                                    duration:
-                                        MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 320),
-                                    curve: Curves.easeOutCubic,
-                                    child: showNow
-                                        ? Padding(
-                                            padding: const EdgeInsets.only(
-                                              left: 8,
-                                            ),
-                                            child: SizedBox(
-                                              width: 320,
-                                              child: nowIsland(),
-                                            ),
+                                    // The Now playing island slides in from the right.
+                                    AnimatedSize(
+                                      duration:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
                                           )
-                                        : const SizedBox(height: 0),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // DJ already shows the full player.
-                            if (page != 4)
-                              dock()
-                            else
-                              const SizedBox(height: 8),
-                          ],
-                        ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                child: Column(
-                                  children: [
-                                    header(wide),
-                                    if (busy)
-                                      const LinearProgressIndicator(
-                                        minHeight: 2,
-                                      ),
-                                    Expanded(child: content),
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 320),
+                                      curve: Curves.easeOutCubic,
+                                      child: showNow
+                                          ? Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 8,
+                                              ),
+                                              child: SizedBox(
+                                                width: 320,
+                                                child: nowIsland(),
+                                              ),
+                                            )
+                                          : const SizedBox(height: 0),
+                                    ),
                                   ],
                                 ),
                               ),
-                            ),
-                            if (page != 4)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                child: mini(wide),
-                              ),
-                            if (!wide)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  left: 12,
-                                  right: 12,
-                                  top: 4,
-                                  bottom:
-                                      MediaQuery.paddingOf(context).bottom > 0
-                                      ? 0
-                                      : 8,
-                                ),
-                                child: ValueListenableBuilder(
-                                  valueListenable: playback,
-                                  builder: (context, _, _) {
-                                    final track =
-                                        studio.currentState?.selection;
-                                    final index = track == null
-                                        ? -1
-                                        : artOf(track);
-                                    return MusicPhoneNav(
-                                      selectedPage: page,
-                                      onSelect: go,
-                                      onSearch: openSearch,
-                                      trackAccent:
-                                          index >= 0 && index < tints.length
-                                          ? tints[index]
-                                          : null,
-                                      frostedOnly: FrostedMode.of(context),
-                                    );
-                                  },
+                              // DJ already shows the full player.
+                              if (page != 4)
+                                dock()
+                              else
+                                const SizedBox(height: 8),
+                            ],
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      header(wide),
+                                      if (busy)
+                                        const LinearProgressIndicator(
+                                          minHeight: 2,
+                                        ),
+                                      Expanded(child: content),
+                                    ],
+                                  ),
                                 ),
                               ),
-                          ],
+                              if (page != 4)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: mini(wide),
+                                ),
+                              if (!wide)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    left: 12,
+                                    right: 12,
+                                    top: 4,
+                                    bottom:
+                                        MediaQuery.paddingOf(context).bottom > 0
+                                        ? 0
+                                        : 8,
+                                  ),
+                                  child: ValueListenableBuilder(
+                                    valueListenable: playback,
+                                    builder: (context, _, _) {
+                                      final track =
+                                          studio.currentState?.selection;
+                                      final index = track == null
+                                          ? -1
+                                          : artOf(track);
+                                      return MusicPhoneNav(
+                                        selectedPage: page,
+                                        onSelect: go,
+                                        onSearch: openSearch,
+                                        trackAccent:
+                                            index >= 0 && index < tints.length
+                                            ? tints[index]
+                                            : null,
+                                        frostedOnly: FrostedMode.of(context),
+                                      );
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

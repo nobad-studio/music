@@ -17,6 +17,7 @@ const _agent = 'NOBAD Music/1.0 (personal music player)';
 Future<String> fetchText(
   Uri uri, {
   Duration timeout = const Duration(seconds: 12),
+  Map<String, String> headers = const {},
 }) async {
   final client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 8)
@@ -25,6 +26,7 @@ Future<String> fetchText(
     final req = await client.getUrl(uri);
     req.followRedirects = true;
     req.maxRedirects = 3;
+    headers.forEach(req.headers.set);
     final res = await req.close().timeout(timeout);
     if (res.statusCode != 200) throw HttpException('Status ${res.statusCode}');
     // Responses are capped so a broken feed cannot exhaust memory.
@@ -41,7 +43,10 @@ Future<String> fetchText(
   }
 }
 
-Future<dynamic> fetchJson(Uri uri) async => jsonDecode(await fetchText(uri));
+Future<dynamic> fetchJson(
+  Uri uri, {
+  Map<String, String> headers = const {},
+}) async => jsonDecode(await fetchText(uri, headers: headers));
 
 String? _https(Object? v) {
   final u = Uri.tryParse(v?.toString() ?? '');
@@ -391,4 +396,95 @@ Future<List<Data>> musicNews() async {
   final items = all.expand((x) => x).toList()
     ..sort((a, b) => (b['time'] as int).compareTo(a['time'] as int));
   return items.take(30).toList();
+}
+
+// ───────────────────────── Artists and albums ─────────────────────────
+
+/// The first credited artist of a track, e.g. "A & B feat. C" → "A".
+String mainArtist(String a) => a
+    .split(
+      RegExp(
+        r'\s*(,|&| x | feat\.?| ft\.?| and | with )\s*',
+        caseSensitive: false,
+      ),
+    )
+    .first
+    .trim();
+
+/// A short artist profile: photo and fan count from Deezer, biography from
+/// Wikipedia. Fields that cannot be found are left out.
+Future<Data> artistInfo(String name) async {
+  final info = <String, dynamic>{'name': name};
+  await Future.wait([
+    fetchJson(
+          Uri.https('api.deezer.com', '/search/artist', {
+            'q': name,
+            'limit': '3',
+          }),
+        )
+        .then((r) {
+          final hit = (r['data'] as List?)
+              ?.whereType<Map>()
+              .where((a) => clean('${a['name']}') == clean(name))
+              .firstOrNull;
+          if (hit == null) return;
+          final img = _https(hit['picture_xl'] ?? hit['picture_big']);
+          if (img != null) info['image'] = img;
+          if (hit['nb_fan'] is num) info['fans'] = hit['nb_fan'];
+          if (hit['nb_album'] is num) info['albums'] = hit['nb_album'];
+        })
+        .catchError((Object _) {}),
+    fetchJson(
+          Uri.https(
+            'en.wikipedia.org',
+            '/api/rest_v1/page/summary/${Uri.encodeComponent(name.replaceAll(' ', '_'))}',
+          ),
+        )
+        .then((r) {
+          // Only keep pages that are about a musician or band.
+          final about = '${r['description'] ?? ''} ${r['extract'] ?? ''}'
+              .toLowerCase();
+          if (r['type'] != 'standard' ||
+              !RegExp(
+                r'singer|rapper|musician|band|composer|producer|dj|songwriter|group|artist',
+              ).hasMatch(about)) {
+            return;
+          }
+          info['bio'] = r['extract'];
+          info['about'] = r['description'];
+          info['image'] ??= _https(r['thumbnail']?['source']);
+          final wiki = _https(r['content_urls']?['desktop']?['page']);
+          if (wiki != null) info['wiki'] = wiki;
+        })
+        .catchError((Object _) {}),
+  ]);
+  return info;
+}
+
+/// Albums and singles matching a search, newest first.
+Future<List<Data>> appleAlbums(String term, {String cc = 'us'}) async {
+  final data = await fetchJson(
+    Uri.https('itunes.apple.com', '/search', {
+      'term': term,
+      'entity': 'album',
+      'limit': '20',
+      'country': cc,
+    }),
+  );
+  final out = [
+    for (final a in (data['results'] as List).whereType<Map>())
+      if (a['artistName'] is String && a['collectionName'] is String)
+        {
+          ...song(a['artistName'], a['collectionName']),
+          'album': a['collectionName'],
+          'kind': 'album',
+          if (_https(a['artworkUrl100']) case final x?)
+            'artwork': x.replaceFirst('100x100bb', '400x400bb'),
+          if (a['releaseDate'] is String)
+            'released': (a['releaseDate'] as String).substring(0, 10),
+          'source': 'Apple Music',
+        },
+  ];
+  out.sort((a, b) => '${b['released']}'.compareTo('${a['released']}'));
+  return out;
 }
