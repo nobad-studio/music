@@ -26,6 +26,7 @@ import 'store.dart';
 import 'package:flutter/foundation.dart' show compute;
 
 import 'glass.dart';
+import 'design/tokens.dart';
 import 'live_cover.dart';
 import 'tags.dart';
 
@@ -1310,7 +1311,6 @@ class StudioState extends State<Studio> {
   String time(int ms) =>
       '${ms ~/ 60000}:${((ms ~/ 1000) % 60).toString().padLeft(2, '0')}';
   Future<void> attachLyrics() async {
-    if (now == null) return;
     final rev = revision;
     try {
       final file = await openFile(
@@ -1338,63 +1338,6 @@ class StudioState extends State<Studio> {
         tell('Choose a readable LRC or plain text file under 2 MB.');
       }
     }
-  }
-
-  void openQueue() {
-    if (now == null) return;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => ValueListenableBuilder<int>(
-        valueListenable: widget.playback,
-        builder: (_, _, _) {
-          final upcoming = mounted && now != null ? queue.toList() : <Data>[];
-          return AlertDialog(
-            title: const Text('Play queue'),
-            content: SizedBox(
-              width: 420,
-              child: upcoming.isEmpty
-                  ? const Text(
-                      'Nothing queued. Add more local tracks to continue.',
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: upcoming.length,
-                      itemBuilder: (_, index) {
-                        final track = upcoming[index];
-                        return ListTile(
-                          leading: SizedBox.square(
-                            dimension: 36,
-                            child: TrackArtwork(track),
-                          ),
-                          title: Text(
-                            track['title'],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            track['artist'],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: const Icon(Icons.play_arrow_rounded),
-                          onTap: () {
-                            Navigator.of(dialogContext).pop();
-                            if (mounted) play(track);
-                          },
-                        );
-                      },
-                    ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
   }
 
   void openPlayer({bool lyrics = false}) {
@@ -1428,56 +1371,13 @@ class StudioState extends State<Studio> {
     );
   }
 
-  Widget lyric(int i) {
-    final l = lines[i];
-    final current = i == active;
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: l.ms < 0
-          ? null
-          : () => deck?.seek(Duration(milliseconds: max(0, l.ms - offset))),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
-        child: Text.rich(
-          TextSpan(
-            children: current && l.words.isNotEmpty
-                ? [
-                    for (final w in l.words)
-                      TextSpan(
-                        text: w.$2,
-                        style: TextStyle(
-                          color: w.$1 <= position + offset
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ]
-                : [TextSpan(text: l.text)],
-          ),
-          style: TextStyle(
-            fontSize: current ? 20 : 15,
-            height: 1.25,
-            color: current ? scheme.onSurface : scheme.onSurfaceVariant,
-            fontWeight: current ? FontWeight.w800 : FontWeight.w500,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final index = active;
     final q = previewQueue;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final controls = <Widget>[
-      Text('Session', style: theme.textTheme.titleMedium),
-      const SizedBox(height: 4),
       Wrap(
-        spacing: 8,
-        runSpacing: 3,
+        spacing: 12,
+        runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           FilledButton.icon(
@@ -1514,9 +1414,9 @@ class StudioState extends State<Studio> {
       if (note != '') Text(note),
       if (mode == 'Party')
         Text('Tap a ballot to vote · ${ballots.length} guest votes'),
-      const SizedBox(height: 4),
+      const SizedBox(height: 12),
       Wrap(
-        spacing: 6,
+        spacing: 8,
         children: [
           for (int i = 0; i < 3; i++)
             ChoiceChip(
@@ -1527,19 +1427,17 @@ class StudioState extends State<Studio> {
             ),
         ],
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: 14),
       if (section == 0) ...[
-        Text('Up next', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
+        Text('Up next', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
         if (q.isEmpty) const Text('Choose another track or add more files.'),
         for (final t in q)
           ListTile(
-            dense: true,
-            minTileHeight: 48,
-            contentPadding: EdgeInsets.zero,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 2),
             leading: SizedBox.square(
-              dimension: 34,
-              child: TrackArtwork(t, radius: 5),
+              dimension: 49,
+              child: TrackArtwork(t, radius: 11),
             ),
             title: Text(
               t['title'],
@@ -1568,53 +1466,18 @@ class StudioState extends State<Studio> {
             ),
         ],
       ],
-      if (section == 2) ...[
-        Text('Lyrics', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        if (now == null)
-          Text(
-            'Play a track to see its lyrics.',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-      ],
+      if (section == 2 && now == null)
+        const Text('Start a track to see lyrics.'),
       if (section == 2 && now != null) ...[
-        if (lines.isEmpty)
-          const Text(
-            'Add a local text file or search LRCLIB for a timed match.',
+        _LyricActions(this),
+        if (lines.isNotEmpty) ...[
+          SizedBox(height: 290, child: _LyricScroll(this)),
+          FilledButton.tonalIcon(
+            onPressed: () => openPlayer(lyrics: true),
+            icon: const Icon(Icons.open_in_full_rounded),
+            label: const Text('Full lyrics'),
           ),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            TextButton(
-              onPressed: attachLyrics,
-              child: const Text('Attach lyrics'),
-            ),
-            TextButton(
-              onPressed: duration > 0 ? () => getLyrics(true) : null,
-              child: const Text('Find timed lyrics'),
-            ),
-            for (final step in [-50, 50])
-              IconButton(
-                tooltip: '$step ms',
-                onPressed: () {
-                  offset += step;
-                  setLyrics(body, provider, revision);
-                },
-                icon: Icon(step < 0 ? Icons.remove : Icons.add),
-              ),
-            Text('$offset ms · $provider'),
-          ],
-        ),
-        for (
-          int i = max(0, index - 1);
-          i < min(lines.length, max(5, index + 4));
-          i++
-        )
-          lyric(i),
-        TextButton(
-          onPressed: () => openPlayer(lyrics: true),
-          child: const Text('Full lyrics'),
-        ),
+        ],
       ],
       if (section == 1) ...[
         if (songs.isNotEmpty)
@@ -1709,32 +1572,26 @@ class StudioState extends State<Studio> {
     ];
     return LayoutBuilder(
       builder: (_, box) {
-        final wide = box.maxWidth >= 800;
-        final main = NowDeck(
-          this,
-          widget.collapse,
-          full: true,
-          artExtent: wide ? 232 : 168,
-        );
+        final wide = box.maxWidth >= 725;
+        final main = NowDeck(this, widget.collapse, full: true);
         if (!wide) {
           return ListView(
             padding: const EdgeInsets.only(bottom: 24),
-            children: [main, const Divider(height: 16), ...controls],
+            children: [main, const SizedBox(height: 18), ...controls],
           );
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(flex: 10, child: SingleChildScrollView(child: main)),
-            const SizedBox(width: 12),
+            const SizedBox(width: 16),
             Expanded(
-              flex: 13,
+              flex: 11,
               child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 4, 8, 12),
+                padding: const EdgeInsets.all(AppSpacing.x4),
                 decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: scheme.outlineVariant),
-                  ),
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
                 child: ListView(children: controls),
               ),

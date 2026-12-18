@@ -90,7 +90,7 @@ bool FlutterWindow::SetTrayIcon(bool visible) {
     icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     icon.uCallbackMessage = kTrayMessage;
     icon.hIcon = LoadIconW(GetModuleHandle(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON));
-    wcscpy_s(icon.szTip, L"NOBAD Music");
+    wcscpy_s(icon.szTip, L"Nevaro");
   }
   if (!Shell_NotifyIconW(visible ? NIM_ADD : NIM_DELETE, &icon)) return false;
   tray_visible_ = visible;
@@ -276,10 +276,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (GetCursorPos(&point)) {
         HMENU menu = CreatePopupMenu();
         if (menu) {
-          AppendMenuW(menu, MF_STRING, 1, L"Open NOBAD Music");
+          AppendMenuW(menu, MF_STRING, 1, L"Open Nevaro");
           AppendMenuW(menu, MF_STRING, 2, L"Play or pause");
           AppendMenuW(menu, MF_STRING, 3, L"Next track");
-          AppendMenuW(menu, MF_STRING, 4, L"Quit NOBAD Music");
+          AppendMenuW(menu, MF_STRING, 4, L"Quit Nevaro");
           SetForegroundWindow(hwnd);
           const UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY,
                                               point.x, point.y, 0, hwnd, nullptr);

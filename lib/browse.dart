@@ -1,0 +1,428 @@
+part of 'main.dart';
+
+extension _Browse on _HomeState {
+  Widget hero(bool wide) {
+    final personal = a.plan().isNotEmpty;
+    final hasFiles = studio.currentState?.songs.isNotEmpty == true;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .08),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  personal ? 'MADE FOR YOU' : 'DISCOVER',
+                  style: AppType.overline.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.x1),
+                Text(
+                  personal ? 'A good place to start' : 'Find your next repeat',
+                  style: AppType.titleLarge.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.x1),
+                Text(
+                  personal
+                      ? 'A mix shaped by what you have been listening to.'
+                      : 'Search the catalog or explore a mood.',
+                  style: AppType.body.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.x3),
+          FilledButton.icon(
+            onPressed: busy ? null : () => personal ? dig() : catalogDialog(),
+            icon: Icon(
+              personal ? Icons.auto_awesome_rounded : Icons.search_rounded,
+              size: 18,
+            ),
+            label: Text(personal ? 'Smart dig' : 'Search catalog'),
+          ),
+          if (wide && hasFiles) ...[
+            const SizedBox(width: AppSpacing.x2),
+            IconButton(
+              tooltip: 'Mix my library',
+              onPressed: () => studio.currentState?.startRadio('Discovery'),
+              icon: const Icon(Icons.shuffle_rounded),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget recordShelf(String label, List<Data> tracks, {bool local = false}) {
+    final width = MediaQuery.sizeOf(context).width >= 1100 ? 160.0 : 140.0;
+    return Column(
+      children: [
+        section(
+          label,
+          TextButton(
+            onPressed: () {
+              filter = 0;
+              go(local ? 4 : 1);
+            },
+            child: const Text('Show all'),
+          ),
+        ),
+        SizedBox(
+          height: width + 74,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: tracks.length > 16 ? 16 : tracks.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, index) {
+              final track = tracks[index];
+              return SizedBox(
+                width: width,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  onTap: () {
+                    final file = studio.currentState?.songs
+                        .where((s) => id(s) == id(track))
+                        .firstOrNull;
+                    if (local || file != null) {
+                      studio.currentState?.play(local ? track : file!);
+                    } else {
+                      dig("${track['artist']} ${track['title']}");
+                    }
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox.square(
+                        dimension: width,
+                        child: TrackArtwork(track, radius: AppRadius.artwork),
+                      ),
+                      const SizedBox(height: AppSpacing.x2),
+                      Text(
+                        track['title'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodyStrong,
+                      ),
+                      Text(
+                        track['artist'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.caption.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget stationShelf(bool wide) {
+    const stations = [
+      ('Focus', Icons.headphones_rounded, 'ambient focus instrumental'),
+      ('Workout', Icons.bolt_rounded, 'workout dance'),
+      ('Road Trip', Icons.route_outlined, 'road trip indie rock'),
+      ('Sleep', Icons.bedtime_outlined, 'sleep ambient'),
+      ('Throwback', Icons.history_rounded, 'throwback classics'),
+      ('Party', Icons.equalizer_rounded, 'party dance hits'),
+    ];
+    final local = studio.currentState?.songs.isNotEmpty == true;
+    return Column(
+      children: [
+        section(
+          local ? 'Your radio' : 'Browse by mood',
+          TextButton(
+            onPressed: busy ? null : importFiles,
+            child: const Text('Import history'),
+          ),
+        ),
+        LayoutBuilder(
+          builder: (context, box) {
+            final columns = box.maxWidth >= 740
+                ? 3
+                : box.maxWidth < 310
+                ? 1
+                : 2;
+            return Wrap(
+              spacing: AppSpacing.x2,
+              runSpacing: AppSpacing.x2,
+              children: [
+                for (final station in stations)
+                  SizedBox(
+                    width: (box.maxWidth - 10 * (columns - 1)) / columns,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        onTap: busy
+                            ? null
+                            : () {
+                                if (local) {
+                                  studio.currentState?.startRadio(station.$1);
+                                } else {
+                                  dig(station.$3);
+                                }
+                              },
+                        child: SizedBox(
+                          height: 48,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  station.$2,
+                                  size: 18,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                                const SizedBox(width: AppSpacing.x2),
+                                Expanded(
+                                  child: Text(
+                                    station.$1,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                if (wide)
+                                  Icon(
+                                    local
+                                        ? Icons.play_arrow_rounded
+                                        : Icons.arrow_outward_rounded,
+                                    size: 16,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget mini(bool wide) => ValueListenableBuilder<int>(
+    valueListenable: playback,
+    builder: (context, _, child) {
+      final state = studio.currentState;
+      final track = state?.now;
+      if (track == null || state == null) return const SizedBox.shrink();
+      final progress = state.duration > 0
+          ? (state.position / state.duration).clamp(0.0, 1.0)
+          : 0.0;
+      final playing = state.deck?.state.playing == true;
+      final desktop = MediaQuery.sizeOf(context).width >= 1100;
+      final artworkSize = desktop ? 56.0 : 40.0;
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.x2),
+        child: Glass(
+          radius: AppRadius.card,
+          opacity: .62,
+          padding: EdgeInsets.symmetric(
+            horizontal: desktop ? 12 : 8,
+            vertical: desktop ? 12 : 7,
+          ),
+          child: desktop
+              ? SizedBox(
+                  height: 56,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Row(
+                          children: [
+                            SizedBox.square(
+                              dimension: artworkSize,
+                              child: TrackArtwork(
+                                track,
+                                radius: AppRadius.artwork,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.x2),
+                            Expanded(
+                              child: InkWell(
+                                onTap: state.openPlayer,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      track['title'],
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.bodyStrong,
+                                    ),
+                                    Text(
+                                      track['artist'],
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.caption.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Like song',
+                              onPressed: state.favorite,
+                              icon: const Icon(Icons.favorite_border_rounded),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 5,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Previous',
+                              onPressed: state.previous,
+                              icon: const Icon(Icons.skip_previous_rounded),
+                            ),
+                            IconButton.filled(
+                              tooltip: playing ? 'Pause' : 'Play',
+                              onPressed: state.toggle,
+                              icon: Icon(
+                                playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Next',
+                              onPressed: state.skip,
+                              icon: const Icon(Icons.skip_next_rounded),
+                            ),
+                            Expanded(
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  trackHeight: 4,
+                                  thumbShape: const RoundSliderThumbShape(
+                                    enabledThumbRadius: 3,
+                                  ),
+                                ),
+                                child: Slider(
+                                  value: progress,
+                                  onChanged: state.seekFraction,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Mute or restore volume',
+                        onPressed: () => state.volume(state.gain > 0 ? 0 : 65),
+                        icon: Icon(
+                          state.gain > 0
+                              ? Icons.volume_up_rounded
+                              : Icons.volume_off_rounded,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 88,
+                        child: Slider(
+                          value: state.gain.clamp(0.0, 100.0),
+                          max: 100,
+                          onChanged: state.volume,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Open queue',
+                        onPressed: () {
+                          state.showQueue();
+                          go(4);
+                        },
+                        icon: const Icon(Icons.queue_music_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'Open lyrics',
+                        onPressed: () => state.openPlayer(lyrics: true),
+                        icon: const Icon(Icons.lyrics_outlined),
+                      ),
+                    ],
+                  ),
+                )
+              : Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: artworkSize,
+                      child: TrackArtwork(track, radius: AppRadius.artwork),
+                    ),
+                    const SizedBox(width: AppSpacing.x2),
+                    Expanded(
+                      child: InkWell(
+                        onTap: state.openPlayer,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track['title'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodyStrong,
+                            ),
+                            Text(
+                              track['artist'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.caption.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: playing ? 'Pause' : 'Play',
+                      onPressed: state.toggle,
+                      icon: Icon(
+                        playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      );
+    },
+  );
+}

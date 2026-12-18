@@ -68,9 +68,39 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
-    - assets/brand/
+    - assets/brand/nobad-mark.png
+    - assets/brand/nevaro-symbol.svg
+    - assets/brand/nevaro-app-icon.svg
+    - assets/brand/nevaro-app-icon.png
+    - assets/brand/nevaro-notification.svg
+    - assets/stage.png
   shaders:
     - assets/cover_glass.frag
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
+          weight: 100
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf
+          weight: 100
+    - family: Noto Sans Devanagari
+      fonts:
+        - asset: assets/fonts/NotoSansDevanagari-Variable.ttf
+          weight: 100
+    - family: Noto Sans Gurmukhi
+      fonts:
+        - asset: assets/fonts/NotoSansGurmukhi-Variable.ttf
+          weight: 100
+    - family: Noto Sans JP
+      fonts:
+        - asset: assets/fonts/NotoSansJP-Variable.ttf
+          weight: 100
+    - family: Noto Sans KR
+      fonts:
+        - asset: assets/fonts/NotoSansKR-Variable.ttf
+          weight: 100
 
   # To add assets to your application, add an assets section, like this:
   # assets:

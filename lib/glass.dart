@@ -7,15 +7,20 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'agent.dart';
+import 'design/tokens.dart';
 
 const tints = [
-  Color(0xffc594ed),
-  Color(0xfff182ae),
-  Color(0xff77c8fa),
-  Color(0xffffb377),
-  Color(0xffb0a1ff),
-  Color(0xff73dbce),
+  Color(0xffa995c7),
+  Color(0xffbd879b),
+  Color(0xff789eb0),
+  Color(0xffb49273),
+  Color(0xff9189bb),
+  Color(0xff72a69b),
 ];
+enum AppMaterialMode { glass, tinted, solid }
+
+final appMaterialMode = ValueNotifier(AppMaterialMode.glass);
+
 int artOf(Data t) => t['art'] ?? (id(t).hashCode % 5 + 1);
 bool dark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 Color shade(BuildContext c, double alpha) =>
@@ -23,12 +28,23 @@ Color shade(BuildContext c, double alpha) =>
 
 class FrostedMode extends InheritedWidget {
   final bool active;
-  const FrostedMode(this.active, {required super.child, super.key});
+  final AppMaterialMode mode;
+  const FrostedMode(
+    this.active, {
+    required this.mode,
+    required super.child,
+    super.key,
+  });
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<FrostedMode>()?.active ??
-      false;
+      (context.dependOnInheritedWidgetOfExactType<FrostedMode>()?.active ??
+          false) ||
+      modeOf(context) == AppMaterialMode.solid;
+  static AppMaterialMode modeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FrostedMode>()?.mode ??
+      AppMaterialMode.glass;
   @override
-  bool updateShouldNotify(FrostedMode oldWidget) => active != oldWidget.active;
+  bool updateShouldNotify(FrostedMode oldWidget) =>
+      active != oldWidget.active || mode != oldWidget.mode;
 }
 
 class GlassPerformance extends StatefulWidget {
@@ -82,7 +98,15 @@ class _GlassPerformanceState extends State<GlassPerformance> {
 
   @override
   Widget build(BuildContext context) =>
-      FrostedMode(_frosted, child: widget.child);
+      ValueListenableBuilder<AppMaterialMode>(
+        valueListenable: appMaterialMode,
+        child: widget.child,
+        builder: (context, mode, child) => FrostedMode(
+          _frosted,
+          mode: mode,
+          child: child!,
+        ),
+      );
 }
 
 class Glass extends StatelessWidget {
@@ -93,33 +117,51 @@ class Glass extends StatelessWidget {
   const Glass({
     super.key,
     required this.child,
-    this.radius = 26,
-    this.opacity = .08,
-    this.blur = 22,
+    this.radius = AppRadius.card,
+    this.opacity = .62,
+    this.blur = AppGlass.blur,
     this.padding = EdgeInsets.zero,
     this.tint,
   });
   @override
   Widget build(BuildContext c) {
-    final contrast = MediaQuery.highContrastOf(c),
-        base = dark(c) ? Colors.white : const Color(0xfffcfaff);
+    final contrast = MediaQuery.highContrastOf(c);
+    final surface = Theme.of(c).colorScheme.surface;
+    final base =
+        tint ??
+        (dark(c) ? AppPalette.darkSurface3 : AppPalette.lightNeutral[4]);
     final frosted = FrostedMode.of(c);
     final r = BorderRadius.circular(radius);
     final body = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: r,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            (tint ?? base).withValues(alpha: opacity + (dark(c) ? 0.075 : .45)),
-            base.withValues(alpha: opacity + (dark(c) ? 0 : .26)),
-            base.withValues(alpha: opacity + .035),
-          ],
+        color: Color.alphaBlend(
+          base.withValues(
+            alpha: opacity.clamp(AppGlass.tintMin, AppGlass.tintMax),
+          ),
+          surface,
         ),
-        border: Border.all(color: shade(c, contrast ? 0.42 : .115)),
+        border: Border.all(
+          color: shade(
+            c,
+            contrast
+                ? .42
+                : (AppGlass.borderOpacityMin + AppGlass.borderOpacityMax) / 2,
+          ),
+        ),
       ),
-      child: Padding(padding: padding, child: child),
+      child: Stack(
+        children: [
+          Padding(padding: padding, child: child),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: 1,
+            child: ColoredBox(color: Colors.white.withValues(alpha: .1)),
+          ),
+        ],
+      ),
     );
     return ClipRRect(
       borderRadius: r,
@@ -137,8 +179,19 @@ class Atmosphere extends StatelessWidget {
   final int art;
   const Atmosphere(this.art, {super.key});
   @override
-  Widget build(BuildContext c) =>
-      ColoredBox(color: Theme.of(c).colorScheme.surface);
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
+    final tint = tints[art % tints.length];
+    final mode = FrostedMode.modeOf(context);
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : AppMotion.state,
+      color: mode == AppMaterialMode.tinted
+          ? Color.alphaBlend(tint.withValues(alpha: .025), surface)
+          : surface,
+    );
+  }
 }
 
 class Bars extends StatelessWidget {
@@ -149,8 +202,11 @@ class Bars extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
     child: ShaderMask(
-      shaderCallback: (rect) => const LinearGradient(
-        colors: [Color(0xffb3ffff), Color(0xffc4a5ff), Color(0xffffaad7)],
+      shaderCallback: (rect) => LinearGradient(
+        colors: [
+          Theme.of(context).colorScheme.primary,
+          Theme.of(context).colorScheme.primary,
+        ],
       ).createShader(rect),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -188,9 +244,9 @@ class _Hover extends State<TileHover> {
     child: GestureDetector(
       onTap: widget.onTap,
       child: AnimatedScale(
-        scale: hover && !MediaQuery.disableAnimationsOf(context) ? 1.028 : 1,
+        scale: hover && !MediaQuery.disableAnimationsOf(context) ? 1.01 : 1,
         duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutBack,
+        curve: Curves.easeOutCubic,
         child: widget.child,
       ),
     ),
@@ -262,10 +318,31 @@ class TrackArtwork extends StatelessWidget {
   const TrackArtwork(this.track, {this.radius = 9, super.key});
   @override
   Widget build(BuildContext context) {
-    final fallback = ColoredBox(
-      color: shade(context, .08),
+    final hash = _stableHash('${track['artist']}|${track['title']}');
+    final colors = [
+      const Color(0xff283a38),
+      const Color(0xff3a3444),
+      const Color(0xff45372e),
+      const Color(0xff293844),
+      const Color(0xff44343a),
+    ];
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors[hash % colors.length],
+            Theme.of(context).colorScheme.surfaceContainerHighest,
+          ],
+        ),
+      ),
       child: Center(
-        child: Icon(Icons.music_note_rounded, color: shade(context, .50)),
+        child: Icon(
+          Icons.graphic_eq_rounded,
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7),
+          size: 20,
+        ),
       ),
     );
     final artwork = artworkProvider(track);
@@ -276,8 +353,33 @@ class TrackArtwork extends StatelessWidget {
           : Image(
               image: artwork,
               fit: BoxFit.cover,
+              frameBuilder: (context, child, frame, synchronous) {
+                if (synchronous) return child;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    fallback,
+                    AnimatedOpacity(
+                      opacity: frame == null ? 0 : 1,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : AppMotion.state,
+                      curve: AppMotion.enter,
+                      child: child,
+                    ),
+                  ],
+                );
+              },
               errorBuilder: (_, error, trace) => fallback,
             ),
     );
   }
+}
+
+int _stableHash(String value) {
+  var hash = 0x811c9dc5;
+  for (final unit in value.codeUnits) {
+    hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  return hash;
 }

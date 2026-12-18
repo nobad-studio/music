@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NOBAD Music</string>
-    <color name="nobad_startup">#101014</color>
-    <string name="widget_name">NOBAD Music Now Playing</string>
-    <string name="widget_play_pause">Play or pause NOBAD Music</string>
-    <string name="widget_next">Next NOBAD Music track</string>
+    <string name="widget_name">Nevaro Now Playing</string>
+    <string name="widget_play_pause">Play or pause Nevaro</string>
+    <string name="widget_next">Next Nevaro track</string>
 </resources>

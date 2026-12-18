@@ -12,6 +12,7 @@ class AndroidAudio extends BaseAudioHandler {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.example.crate.playback',
         androidNotificationChannelName: '$musicName playback',
+        androidNotificationIcon: 'drawable/nevaro_notification',
         androidStopForegroundOnPause: false,
       ),
     );
