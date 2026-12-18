@@ -48,3 +48,53 @@ Uri? youtubeWatchUrl(String input) {
       ? Uri.https('www.youtube.com', '/watch', {'v': id})
       : null;
 }
+
+/// Music services whose song pages may be opened from the app.
+const musicLinkHosts = {
+  'open.spotify.com',
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+  'youtu.be',
+  'music.apple.com',
+  'soundcloud.com',
+  'bandcamp.com',
+  'audius.co',
+  'deezer.com',
+  'www.deezer.com',
+  'tidal.com',
+  'jiosaavn.com',
+  'www.jiosaavn.com',
+  'music.amazon.com',
+  'audiomack.com',
+  'boomplay.com',
+};
+
+/// Music news publishers shown in the News shelf.
+const newsLinkHosts = {
+  'www.billboard.com',
+  'www.nme.com',
+  'pitchfork.com',
+  'www.rollingstone.com',
+};
+
+/// Pages needed to set up a connection (API keys and sign-in).
+const setupLinkHosts = {
+  'console.cloud.google.com',
+  'developer.spotify.com',
+  'www.last.fm',
+  'platform.openai.com',
+  'myaccount.google.com',
+  'listenbrainz.org',
+};
+
+/// Whether the app may hand [uri] to the browser. Only music, music news and
+/// connection setup pages pass; anything else is refused.
+bool allowedLink(Uri uri) {
+  if (uri.scheme != 'https' || uri.userInfo.isNotEmpty) return false;
+  final host = uri.host.toLowerCase();
+  bool sub(Set<String> set) =>
+      set.contains(host) || set.any((d) => host.endsWith('.$d'));
+  return sub(musicLinkHosts) || sub(newsLinkHosts) || sub(setupLinkHosts);
+}

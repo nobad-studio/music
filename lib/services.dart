@@ -38,6 +38,10 @@ Future<List<Data>> discover(String term) async {
           'apple': t['trackViewUrl'],
           'artwork': t['artworkUrl100'],
           'album': t['collectionName'],
+          if (t['previewUrl'] is String) 'preview': t['previewUrl'],
+          if (t['trackTimeMillis'] is num)
+            'seconds': (t['trackTimeMillis'] as num) / 1000,
+          'source': 'Apple Music',
         },
   ];
 }

@@ -10,6 +10,7 @@ import 'tools.dart';
 import 'evolution.dart';
 
 import 'dart:async';
+import 'dart:math' show max;
 import 'dart:ui' as ui;
 
 import 'dart:io';
@@ -38,10 +39,14 @@ import 'playback_links.dart';
 import 'brand.dart';
 import 'music_phone_nav.dart';
 import 'local_playlist_panel.dart';
+import 'discovery.dart';
+import 'history_finder.dart';
 
 part 'shell.dart';
 part 'browse.dart';
 part 'islands.dart';
+part 'discover_ui.dart';
+part 'suggest.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -114,6 +119,8 @@ class _HomeState extends State<Home> {
   late Agent a = widget.agent;
   int page = 0, filter = 0, nowTab = 0, homeFilter = 0;
   bool nowPanel = true;
+  int suggestTicket = 0;
+  final feeds = <String, Future<List<Data>>>{};
   String status = '', profile = '';
   bool busy = false;
   final studio = GlobalKey<StudioState>();
@@ -285,6 +292,11 @@ class _HomeState extends State<Home> {
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => evaluate());
       refreshKeys();
+      if (online) {
+        // Offer exports already on this PC, and keep a daily history copy.
+        unawaited(scanExports());
+        unawaited(backupHistory(db!.db).catchError((_) => null));
+      }
     }
   }
 
@@ -701,6 +713,11 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> open(Uri uri) async {
+    // Only music, music news and setup pages leave the app.
+    if (!allowedLink(uri)) {
+      message('Blocked a link that is not a music page: ${uri.host}');
+      return;
+    }
     try {
       if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
     } catch (_) {}
@@ -785,11 +802,42 @@ class _HomeState extends State<Home> {
       ],
     );
     if (files.isEmpty) return;
-    final batch = await compute(importBatch, files.map((f) => f.path).toList());
-    if (!mounted) return;
+    await reviewImport(files.map((f) => f.path).toList());
+  });
+
+  /// History exports found in Downloads, Documents or Desktop, not yet
+  /// imported or dismissed.
+  List<File> foundExports = [];
+
+  Future<void> scanExports() async {
+    if (db == null) return;
+    final seen = (db!.get('exportsSeen') ?? '').split('\n').toSet();
+    final found = <File>[];
+    for (final f in await findHistoryExports()) {
+      if (!seen.contains(await exportKey(f))) found.add(f);
+    }
+    if (mounted) setState(() => foundExports = found);
+  }
+
+  Future<void> forgetExports() async {
+    final seen = (db?.get('exportsSeen') ?? '').split('\n').toSet()
+      ..addAll([for (final f in foundExports) await exportKey(f)])
+      ..remove('');
+    db?.put('exportsSeen', seen.join('\n'));
+    if (mounted) setState(() => foundExports = []);
+  }
+
+  void importFound() => task(() async {
+    final paths = foundExports.map((f) => f.path).toList();
+    if (await reviewImport(paths)) await forgetExports();
+  });
+
+  Future<bool> reviewImport(List<String> paths) async {
+    final batch = await compute(importBatch, paths);
+    if (!mounted) return false;
     if (batch.history.isEmpty && batch.sites.isEmpty) {
       message('No supported music history found.');
-      return;
+      return false;
     }
     final sample = batch.history.values
         .take(50)
@@ -806,8 +854,12 @@ class _HomeState extends State<Home> {
         search.clear();
         status = 'History learned locally. Try Smart dig for more tracks.';
       }, imported: true);
+      if (db != null) unawaited(backupHistory(db!.db).catchError((_) => null));
+      return true;
     }
-  });
+    return false;
+  }
+
   // Apple Music matches for the last typed search, shown on the Search page.
   final catalogResults = <String, Data>{};
   String catalogQuery = '', catalogStatus = '';
@@ -1059,135 +1111,134 @@ class _HomeState extends State<Home> {
       if (t['album'] != null && wide) t['album'],
       if (t['arm'] != null) t['arm'],
       if (t['count'] != null) "${t['count']} plays",
+      if (t['source'] != null && t['path'] is! String)
+        t['stream'] != null ? '${t['source']} full track' : '${t['source']}',
     ].join('  ·  ');
-    return Container(
+    return InkWell(
       key: ValueKey(k),
-      height: 56,
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.onSurface
-                .withValues(alpha: .08),
+      onTap: () => playHere(t),
+      borderRadius: BorderRadius.circular(AppRadius.artwork),
+      child: Container(
+        height: 56,
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: .08),
+            ),
           ),
         ),
-      ),
-      child: Row(
-        children: [
-          SizedBox.square(dimension: 40, child: TrackArtwork(t, radius: 6)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  t['title'],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.bodyStrong,
-                ),
-                Text(
-                  detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 12,
-                    height: 16 / 12,
+        child: Row(
+          children: [
+            SizedBox.square(dimension: 40, child: TrackArtwork(t, radius: 6)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    t['title'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodyStrong,
                   ),
-                ),
-              ],
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      height: 16 / 12,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          // Owned audio plays here; other rows open a provider instead.
-          if (t['path'] is String && (t['path'] as String).isNotEmpty)
+            // Every row plays here: owned files, full streams or previews.
             IconButton(
-              tooltip: 'Play',
-              onPressed: () => studio.currentState?.play(t),
+              tooltip: 'Play song',
+              onPressed: () => playHere(t),
               icon: const Icon(Icons.play_arrow_rounded),
             ),
-          if (catalogLink != null && wide)
-            IconButton(
-              tooltip: 'Open in Apple Music',
-              onPressed: () => open(catalogLink),
-              icon: const Icon(Icons.play_circle_outline_rounded),
-            ),
-          if (rating == null) ...[
-            IconButton(
-              tooltip: 'Like',
-              onPressed: () => vote(true),
-              icon: const Icon(Icons.favorite_border),
-            ),
-            IconButton(
-              tooltip: 'Skip',
-              onPressed: () => vote(false),
-              icon: const Icon(Icons.close),
-            ),
-          ] else
-            IconButton(
-              tooltip: 'Undo rating',
-              onPressed: () => undoRating(t),
-              icon: const Icon(Icons.undo),
-            ),
-          PopupMenuButton<String>(
-            tooltip: 'Listen or discover',
-            icon: const Icon(Icons.more_horiz),
-            onSelected: (s) {
-              if (s == 'Play in Apple Music' && catalogLink != null) {
-                open(catalogLink);
-                return;
-              }
-              if (s == 'Add to playlist') {
-                savePlaylistTrack(t);
-                return;
-              }
-              if (s == 'Save to Favorites') {
-                db?.bookmark(t);
-                message('Saved to Favorites');
-                return;
-              }
-              if (s == 'Similar artists') {
-                rabbit(t);
-                return;
-              }
-              if (s == 'Why this track?') {
-                message(t['why'] ?? 'From your library');
-                return;
-              }
-              if (s == 'Find more') {
-                dig(t['artist']);
-                return;
-              }
-              if (s == 'Play on Spotify') {
-                open(
-                  spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
-                      Uri.https('open.spotify.com', '/search/$q'),
-                );
-              } else if (s == 'Play on YouTube') {
-                final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
-                if (url == null) {
-                  task(() => chooseYouTube(q));
-                } else {
-                  open(url);
+            if (rating == null) ...[
+              IconButton(
+                tooltip: 'Like',
+                onPressed: () => vote(true),
+                icon: const Icon(Icons.favorite_border),
+              ),
+              IconButton(
+                tooltip: 'Skip',
+                onPressed: () => vote(false),
+                icon: const Icon(Icons.close),
+              ),
+            ] else
+              IconButton(
+                tooltip: 'Undo rating',
+                onPressed: () => undoRating(t),
+                icon: const Icon(Icons.undo),
+              ),
+            PopupMenuButton<String>(
+              tooltip: 'Listen or discover',
+              icon: const Icon(Icons.more_horiz),
+              onSelected: (s) {
+                if (s == 'Open in Apple Music' && catalogLink != null) {
+                  open(catalogLink);
+                  return;
                 }
-              }
-            },
-            itemBuilder: (_) => [
-              for (final s in [
-                'Play on Spotify',
-                'Play on YouTube',
-                if (catalogLink != null) 'Play in Apple Music',
-                'Find more',
-                'Why this track?',
-                'Similar artists',
-                'Save to Favorites',
-                'Add to playlist',
-              ])
-                PopupMenuItem(value: s, child: Text(s)),
-            ],
-          ),
-        ],
+                if (s == 'Add to playlist') {
+                  savePlaylistTrack(t);
+                  return;
+                }
+                if (s == 'Save to Favorites') {
+                  db?.bookmark(t);
+                  message('Saved to Favorites');
+                  return;
+                }
+                if (s == 'Similar artists') {
+                  rabbit(t);
+                  return;
+                }
+                if (s == 'Why this track?') {
+                  message(t['why'] ?? 'From your library');
+                  return;
+                }
+                if (s == 'Find more') {
+                  dig(t['artist']);
+                  return;
+                }
+                if (s == 'Open in Spotify') {
+                  open(
+                    spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
+                        Uri.https('open.spotify.com', '/search/$q'),
+                  );
+                } else if (s == 'Open in YouTube') {
+                  final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
+                  if (url == null) {
+                    task(() => chooseYouTube(q));
+                  } else {
+                    open(url);
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                for (final s in [
+                  'Open in Spotify',
+                  'Open in YouTube',
+                  if (catalogLink != null) 'Open in Apple Music',
+                  'Find more',
+                  'Why this track?',
+                  'Similar artists',
+                  'Save to Favorites',
+                  'Add to playlist',
+                ])
+                  PopupMenuItem(value: s, child: Text(s)),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1302,25 +1353,7 @@ class _HomeState extends State<Home> {
               'Your files, likes and history match as you type. Press Enter to also search Apple Music.',
             ),
           ),
-          section('Browse by mood', const SizedBox.shrink()),
-          Wrap(
-            spacing: AppSpacing.x2,
-            runSpacing: AppSpacing.x2,
-            children: [
-              for (final mood in const [
-                ('Focus', 'ambient focus instrumental'),
-                ('Workout', 'workout dance'),
-                ('Road trip', 'road trip indie rock'),
-                ('Sleep', 'sleep ambient'),
-                ('Throwback', 'throwback classics'),
-                ('Party', 'party dance hits'),
-              ])
-                ActionChip(
-                  label: Text(mood.$1),
-                  onPressed: () => setState(() => search.text = mood.$2),
-                ),
-            ],
-          ),
+          ...searchBrowse(wide),
         ] else ...[
           section(
             'Results',
@@ -1339,6 +1372,11 @@ class _HomeState extends State<Home> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
+            ),
+          if (query == catalogQuery && online)
+            feedShelf(
+              'Full tracks on Audius',
+              feed('audius:$query', () => audiusSearch(search.text)),
             ),
           if (visible.isEmpty)
             const ListTile(
@@ -1377,6 +1415,7 @@ class _HomeState extends State<Home> {
           ),
         if (status.isNotEmpty) Text(status),
       ],
+      if (page == 1) libraryHeader(visible),
       if (page == 1 && query.isNotEmpty)
         TextButton.icon(
           onPressed: () => dig(search.text),
@@ -1425,7 +1464,7 @@ class _HomeState extends State<Home> {
         LocalPlaylistPanel(
           store: db!,
           localTracks: localTracks,
-          onPlay: (track) => studio.currentState?.play(track),
+          onPlay: playHere,
           onFind: (track) => dig('${track["artist"]} ${track["title"]}'),
           onImport: busy ? null : () => task(importPlaylist),
           onExport: (name) => task(() => exportPlaylist(name)),

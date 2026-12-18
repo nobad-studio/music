@@ -154,19 +154,6 @@ extension _Islands on _HomeState {
   bool get _playing => studio.currentState?.deck?.state.playing == true;
   bool _liked(Data t) => a.votes[id(t)]?['like'] == true;
 
-  /// Owned files play here; anything else is looked up.
-  void playOrFind(Data t) {
-    final s = studio.currentState;
-    final file = t['path'] is String && (t['path'] as String).isNotEmpty
-        ? t
-        : s?.songs.where((x) => id(x) == id(t)).firstOrNull;
-    if (file != null) {
-      s?.play(file);
-    } else {
-      dig('${t['artist']} ${t['title']}');
-    }
-  }
-
   void showNowTab(int tab) {
     if (_desktop) {
       redraw(() {
@@ -441,67 +428,69 @@ extension _Islands on _HomeState {
                         : scheme.onSurface.withValues(alpha: .08),
                   ),
                 ),
-                child: TextField(
-                  key: const ValueKey('music-search-field'),
-                  controller: search,
-                  focusNode: searchFocus,
-                  onTap: () => redraw(() {}),
-                  onTapOutside: (_) => redraw(searchFocus.unfocus),
-                  onChanged: (_) => redraw(() {
-                    // Typing anywhere but Library is a search.
-                    if (page != 1 && page != 5 && search.text.isNotEmpty) {
-                      page = 5;
-                    }
-                  }),
-                  onSubmitted: (q) {
-                    if (q.trim().isNotEmpty) dig(q);
-                  },
-                  style: AppType.body,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    filled: false,
-                    hintText: page == 1
-                        ? 'Filter your library'
-                        : 'Search music',
-                    hintStyle: AppType.body.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    contentPadding: const EdgeInsets.only(top: 12),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: search.text.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'Clear search',
-                            onPressed: () => redraw(search.clear),
-                            icon: const Icon(Icons.close_rounded, size: 17),
-                          )
-                        : phone
-                        ? null
-                        : Padding(
-                            padding: const EdgeInsets.all(9),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: scheme.onSurface.withValues(
-                                    alpha: .14,
+                child: withSuggestions(
+                  TextField(
+                    key: const ValueKey('music-search-field'),
+                    controller: search,
+                    focusNode: searchFocus,
+                    onTap: () => redraw(() {}),
+                    onTapOutside: (_) => redraw(searchFocus.unfocus),
+                    onChanged: (_) => redraw(() {
+                      // Typing anywhere but Library is a search.
+                      if (page != 1 && page != 5 && search.text.isNotEmpty) {
+                        page = 5;
+                      }
+                    }),
+                    onSubmitted: (q) {
+                      if (q.trim().isNotEmpty) dig(q);
+                    },
+                    style: AppType.body,
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      hintText: page == 1
+                          ? 'Filter your library'
+                          : 'Search music',
+                      hintStyle: AppType.body.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      contentPadding: const EdgeInsets.only(top: 12),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: search.text.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () => redraw(search.clear),
+                              icon: const Icon(Icons.close_rounded, size: 17),
+                            )
+                          : phone
+                          ? null
+                          : Padding(
+                              padding: const EdgeInsets.all(9),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: scheme.onSurface.withValues(
+                                      alpha: .14,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Ctrl K',
+                                  style: AppType.caption.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                    fontSize: 11,
                                   ),
                                 ),
                               ),
-                              child: Text(
-                                'Ctrl K',
-                                style: AppType.caption.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                  fontSize: 11,
-                                ),
-                              ),
                             ),
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -649,8 +638,17 @@ extension _Islands on _HomeState {
       ),
       const SizedBox(height: AppSpacing.x4),
       if (homeFilter == 0) ...[
-        _Reveal(3, nowHero(wide)),
+        _Reveal(
+          3,
+          // The hero follows the player, so it updates on every track change.
+          ValueListenableBuilder<int>(
+            valueListenable: playback,
+            builder: (_, _, _) => nowHero(wide),
+          ),
+        ),
+        if (foundExports.isNotEmpty) exportsBanner(),
         if (picks.isNotEmpty) _Reveal(4, quickPicks(picks)),
+        ...discoverShelves(),
         // With listening history the card offers a personal Smart dig.
         if (a.plan().isNotEmpty) hero(wide),
         if (local.isNotEmpty) recordShelf('On this device', local, local: true),
@@ -929,7 +927,7 @@ extension _Islands on _HomeState {
                     width: w,
                     child: _Press(
                       semantics: 'Play ${t['title']}',
-                      onTap: () => playOrFind(t),
+                      onTap: () => playHere(t, picks, picks.indexOf(t)),
                       child: Ink(
                         height: 60,
                         decoration: BoxDecoration(
@@ -1011,7 +1009,7 @@ extension _Islands on _HomeState {
               child: _Press(
                 radius: AppRadius.card,
                 semantics: 'Play ${t['title']}',
-                onTap: () => playOrFind(t),
+                onTap: () => playHere(t, tracks, tracks.indexOf(t)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1135,9 +1133,9 @@ extension _Islands on _HomeState {
                     ),
                   ),
               TextButton.icon(
-                onPressed: () => playOrFind({...t, 'path': null}),
+                onPressed: () => dig('${t['artist']}'),
                 icon: const Icon(Icons.travel_explore_rounded, size: 18),
-                label: const Text('Find similar in the catalog'),
+                label: const Text('More by this artist'),
               ),
             ],
           ),

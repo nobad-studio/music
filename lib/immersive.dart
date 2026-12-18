@@ -606,6 +606,30 @@ class _LyricScrollState extends State<_LyricScroll> {
     super.dispose();
   }
 
+  /// Lines without word timing still fill left to right as they are sung:
+  /// the sweep follows the time until the next line.
+  Widget _sweep(BuildContext context, StudioState s, int i, String text) {
+    final lines = s.lines;
+    final start = lines[i].ms;
+    final end = i + 1 < lines.length && lines[i + 1].ms > start
+        ? lines[i + 1].ms
+        : start + 4000;
+    final t = ((s.position + s.offset - start) / max(1, end - start)).clamp(
+      0.0,
+      1.0,
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return Text(text);
+    final lit = shade(context, 1), dim = shade(context, .5);
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (r) => LinearGradient(
+        colors: [lit, lit, dim, dim],
+        stops: [0, t, (t + .04).clamp(0, 1), 1],
+      ).createShader(r),
+      child: Text(text),
+    );
+  }
+
   void centerCurrent() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !follow || !scroll.hasClients) return;
@@ -644,6 +668,20 @@ class _LyricScrollState extends State<_LyricScroll> {
             duration: _motion(context, 260),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
+              // Long-press keeps a line: it is copied to share anywhere.
+              onLongPress: line.text.isEmpty
+                  ? null
+                  : () {
+                      Clipboard.setData(
+                        ClipboardData(
+                          text:
+                              '"${line.text}"\n${s.now?['artist'] ?? ''} – ${s.now?['title'] ?? ''}',
+                        ),
+                      );
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(content: Text('Lyric copied')),
+                      );
+                    },
               onTap: line.ms < 0
                   ? null
                   : () {
@@ -689,6 +727,13 @@ class _LyricScrollState extends State<_LyricScroll> {
                                 ),
                             ],
                           ),
+                        )
+                      : highlighted && line.ms >= 0
+                      ? _sweep(
+                          context,
+                          s,
+                          i,
+                          line.text.isEmpty ? '♪' : line.text,
                         )
                       : Text(line.text.isEmpty ? '♪' : line.text),
                 ),

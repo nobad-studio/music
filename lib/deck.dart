@@ -14,7 +14,7 @@ class NowDeck extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Theme.of(c).colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -26,10 +26,10 @@ class NowDeck extends StatelessWidget {
               color: Theme.of(c).colorScheme.primary,
             ),
             const SizedBox(height: 12),
-            Text('Your player', style: AppType.title),
+            Text('Your DJ', style: AppType.title),
             const SizedBox(height: 6),
             Text(
-              'Add music files to play them here.',
+              'Add music files and the DJ mixes them with smooth crossfades. Songs you pick from charts and search play here too.',
               style: AppType.body.copyWith(
                 color: Theme.of(c).colorScheme.onSurfaceVariant,
               ),
@@ -60,12 +60,25 @@ class NowDeck extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: AppType.title,
     );
-    return Container(
+    // The deck takes on the colour of the record that is playing.
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(c)
+          ? Duration.zero
+          : const Duration(milliseconds: 700),
+      curve: Curves.easeInOutCubic,
       decoration: BoxDecoration(
-        color: Theme.of(c).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
+        border: Border.all(color: Colors.white.withValues(alpha: .07)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            tints[art % tints.length].withValues(alpha: .34),
+            Theme.of(c).colorScheme.surfaceContainerLow,
+          ],
+        ),
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

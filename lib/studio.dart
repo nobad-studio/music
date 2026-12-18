@@ -570,7 +570,25 @@ class StudioState extends State<Studio> {
   }
 
   final handoff = <String>[];
+
+  /// Online tracks lined up from a chart, search or shelf. They play before
+  /// the Auto DJ plan, in order.
+  final upcoming = <Data>[];
+
+  /// Finds an in-app stream or preview for a track that has neither.
+  Future<Data?> Function(Data)? resolver;
+
+  /// Plays [list] from [index] and lines up the rest.
+  Future<void> playList(List<Data> list, [int index = 0]) async {
+    if (list.isEmpty) return;
+    upcoming
+      ..clear()
+      ..addAll(list.skip(index + 1).take(50));
+    await play(list[index]);
+  }
+
   List<Data> get queue {
+    if (upcoming.isNotEmpty) return upcoming.take(20).toList();
     final all = songs;
     if (shuffle && order.isNotEmpty) {
       final picks =
@@ -823,6 +841,7 @@ class StudioState extends State<Studio> {
           return;
         }
 
+        if (t['path'] is! String) return;
         final local = await sidecar(t['path']);
         if (local != null) await setLyrics(local, 'Sidecar', rev);
       }
@@ -846,14 +865,32 @@ class StudioState extends State<Studio> {
     bool back = false,
   }) async {
     if (loading) return;
+    upcoming.removeWhere((x) => id(x) == id(t));
+    if (t['path'] is! String &&
+        t['stream'] is! String &&
+        t['preview'] is! String) {
+      final found = await resolver?.call(t);
+      if (!mounted) return;
+      if (found == null) {
+        tell(
+          'No in-app stream for ${t['title']}. Open it from the track menu.',
+        );
+        return;
+      }
+      t = found;
+    }
     final request = ++requestId;
     loading = true;
     changed();
     var rev = revision;
     try {
-      final path = t['path'] as String;
+      // Online tracks play in this player: a full stream, else a preview.
+      final remote = t['path'] is String
+          ? null
+          : (t['stream'] ?? t['preview']) as String?;
+      final path = (t['path'] ?? remote) as String;
       if (!mounted || rev != revision) return;
-      if (!await File(path).exists()) {
+      if (remote == null && !await File(path).exists()) {
         recent.add(t['path']);
         auto = false;
         tell('Missing file. Auto DJ paused.');
@@ -863,7 +900,10 @@ class StudioState extends State<Studio> {
       final next = Player();
       try {
         await next.setVolume(fade ? 0 : gain);
-        await next.open(Media(Uri.file(path).toString()), play: false);
+        await next.open(
+          Media(remote ?? Uri.file(path).toString()),
+          play: false,
+        );
         if (rev != revision) {
           await next.dispose();
           return;
@@ -908,7 +948,7 @@ class StudioState extends State<Studio> {
         previousSongs.add(now!);
         if (previousSongs.length > 50) previousSongs.removeAt(0);
       }
-      if (now != null) recent.add(now!['path']);
+      if (now?['path'] is String) recent.add(now!['path']);
       if (recent.length >= max(1, songs.length - 1)) recent.clear();
       ballots.removeWhere((k, v) => v == id(t));
       handoff.remove(id(t));
@@ -919,7 +959,7 @@ class StudioState extends State<Studio> {
       lines = [];
       store?.event(t, 'start', mode: mode);
       unawaited(announce(t));
-      unawaited(getLyrics(false));
+      unawaited(getLyrics(t['path'] is! String));
       var heard = 0, previous = 0;
       final blendMs = crossfade * 1000;
 
@@ -943,7 +983,7 @@ class StudioState extends State<Studio> {
           next.seek(Duration.zero).then((_) => next.play());
         }
         if (!repeat &&
-            auto &&
+            (auto || upcoming.isNotEmpty) &&
             !loading &&
             duration > 0 &&
             ((s.playing &&
@@ -994,7 +1034,11 @@ class StudioState extends State<Studio> {
       await outgoing?.dispose();
       await deck?.setVolume(gain);
       auto = false;
-      tell('Playback failed. Check the file and audio output.');
+      tell(
+        t['path'] is String
+            ? 'Playback failed. Check the file and audio output.'
+            : 'This stream could not play. Check your connection.',
+      );
     } finally {
       if (rev == revision && request == requestId) {
         loading = false;
