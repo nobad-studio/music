@@ -14,44 +14,6 @@ extension _Shell on _HomeState {
     searchFocus.requestFocus();
   }
 
-  /// One compact row of next actions when Home has nothing to show yet.
-  Widget browseStart() {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      key: const ValueKey('browse-start'),
-      padding: const EdgeInsets.only(top: AppSpacing.x1, bottom: AppSpacing.x1),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          spacing: AppSpacing.x2,
-          children: [
-            FilledButton.icon(
-              onPressed: busy ? null : openSearch,
-              icon: const Icon(Icons.search_rounded, size: 18),
-              label: const Text('Find music'),
-            ),
-            OutlinedButton.icon(
-              onPressed: busy
-                  ? null
-                  : () {
-                      go(4);
-                      studio.currentState?.files();
-                    },
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add audio'),
-            ),
-            TextButton.icon(
-              onPressed: busy ? null : importFiles,
-              icon: const Icon(Icons.file_upload_outlined, size: 18),
-              label: const Text('Import history'),
-              style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget section(String title, Widget action) => Padding(
     padding: const EdgeInsets.only(top: 24, bottom: 8),
     child: Row(
@@ -217,185 +179,6 @@ extension _Shell on _HomeState {
     ],
   );
 
-  Widget sidebar(bool collapsed) {
-    final items = [
-      ('Home', Icons.home_outlined, 0),
-      ('Search', Icons.search_rounded, 5),
-      ('Your Library', Icons.library_music_outlined, 1),
-      ('DJ', Icons.graphic_eq, 4),
-      ('Taste & insights', Icons.auto_awesome_outlined, 2),
-      ('Sources', Icons.hub_outlined, 3),
-    ];
-    Widget label(String s) => Padding(
-      padding: const EdgeInsets.fromLTRB(12, 20, 0, 8),
-      child: Text(
-        s,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .45),
-          fontWeight: FontWeight.w600,
-          fontSize: 11,
-          letterSpacing: .8,
-        ),
-      ),
-    );
-    Widget item(
-      IconData icon,
-      String title,
-      VoidCallback fn, {
-      bool selected = false,
-      Widget? leading,
-    }) => Tooltip(
-      message: collapsed ? title : '',
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 1),
-        child: InkWell(
-          key: ValueKey('nav-$title'),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          onTap: fn,
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : AppMotion.state,
-            height: 36,
-            padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              color: selected
-                  ? Theme.of(context).colorScheme.surfaceContainerHighest
-                  : Colors.transparent,
-            ),
-            child: Row(
-              mainAxisAlignment: collapsed
-                  ? MainAxisAlignment.center
-                  : MainAxisAlignment.start,
-              children: [
-                leading ??
-                    Icon(
-                      icon,
-                      size: 20,
-                      color: selected
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.onSurface
-                                .withValues(alpha: .65),
-                    ),
-                if (!collapsed) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      title,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface
-                            .withValues(alpha: selected ? 1 : .72),
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    return SizedBox(
-      width: collapsed ? 72 : 240,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          border: Border(
-            right: BorderSide(
-              color: Theme.of(context).colorScheme.onSurface
-                  .withValues(alpha: .08),
-            ),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: collapsed ? Alignment.center : Alignment.centerLeft,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(collapsed ? 0 : 10, 12, 0, 8),
-                child: BrandMark(width: collapsed ? 48 : 150),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                children: [
-                  if (!collapsed) label('BROWSE'),
-                  for (final t in items)
-                    item(
-                      t.$2,
-                      t.$1,
-                      () => t.$3 == 5 ? openSearch() : go(t.$3),
-                      selected: t.$3 == page,
-                    ),
-                  if (!collapsed) label('YOUR MUSIC') else const Divider(),
-                  item(
-                    Icons.favorite_border_rounded,
-                    'Liked songs',
-                    () {
-                      filter = 0;
-                      go(1);
-                    },
-                    leading: Icon(
-                      Icons.favorite_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                      size: 19,
-                    ),
-                  ),
-                  item(Icons.add_circle_outline_rounded, 'Add audio', () {
-                    go(4);
-                    studio.currentState?.files();
-                  }),
-                  item(
-                    Icons.file_download_outlined,
-                    'Import history',
-                    importFiles,
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 12, indent: 8, endIndent: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Column(
-                children: [
-                  item(
-                    Icons.settings_outlined,
-                    'Settings',
-                    () => go(6),
-                    selected: page == 6,
-                  ),
-                  item(
-                    Icons.hub_outlined,
-                    'Connections',
-                    () => go(7),
-                    selected: page == 7,
-                  ),
-                  item(
-                    Icons.widgets_outlined,
-                    'Component gallery',
-                    () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ComponentGallery(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget header(bool wide) {
     final tabletHeader = MediaQuery.sizeOf(context).width < 900;
     final title = switch (page) {
@@ -531,19 +314,43 @@ extension _Shell on _HomeState {
   Widget shell(List<Widget> top, List<Data> visible, bool wide) {
     final size = MediaQuery.sizeOf(context);
     final compact = size.width < 1100;
+    final list = ListView.builder(
+      key: ValueKey(page),
+      padding: EdgeInsets.fromLTRB(
+        wide ? 28 : 0,
+        wide ? 4 : 0,
+        wide ? 28 : 0,
+        wide ? 24 : 105,
+      ),
+      itemCount: top.length + (page <= 1 || page == 5 ? visible.length : 0),
+      itemBuilder: (_, i) =>
+          i < top.length ? top[i] : track(visible[i - top.length], wide),
+    );
     final content = IndexedStack(
       index: page == 4 ? 1 : 0,
       children: [
-        ListView.builder(
-          key: ValueKey(page),
-          padding: const EdgeInsets.only(bottom: 105),
-          itemCount: top.length + (page <= 1 || page == 5 ? visible.length : 0),
-          itemBuilder: (_, i) =>
-              i < top.length ? top[i] : track(visible[i - top.length], wide),
+        // Pages cross-fade and rise slightly when you switch.
+        AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
+          switchInCurve: Curves.easeOutCubic,
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, .015),
+                end: Offset.zero,
+              ).animate(anim),
+              child: child,
+            ),
+          ),
+          child: list,
         ),
         Studio(db, rate, a, playback, () => go(0), key: studio),
       ],
     );
+    final showNow = !compact && nowPanel && page != 4;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.mediaPlayPause): () =>
@@ -573,32 +380,84 @@ extension _Shell on _HomeState {
           body: Stack(
             fit: StackFit.expand,
             children: [
-              ValueListenableBuilder(
-                valueListenable: playback,
-                builder: (_, v, child) => Atmosphere(
-                  studio.currentState?.selection == null
-                      ? 0
-                      : artOf(studio.currentState!.selection!),
-                ),
-              ),
+              aura(),
               SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.only(top: wide ? 8 : 4),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: wide ? 24 : 12,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (wide) ...[
-                                sidebar(compact),
-                                const SizedBox(width: 20),
-                              ],
-                              Expanded(
+                child: wide
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  islandSidebar(size.width < 900),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Glass(
+                                      radius: AppRadius.island,
+                                      tint: AppPalette.smoke,
+                                      clear: true,
+                                      opacity: .38,
+                                      child: Column(
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              20,
+                                              6,
+                                              12,
+                                              0,
+                                            ),
+                                            child: islandHeader(),
+                                          ),
+                                          if (busy)
+                                            const LinearProgressIndicator(
+                                              minHeight: 2,
+                                            ),
+                                          Expanded(child: content),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  // The Now playing island slides in from the right.
+                                  AnimatedSize(
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 320),
+                                    curve: Curves.easeOutCubic,
+                                    child: showNow
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(
+                                              left: 8,
+                                            ),
+                                            child: SizedBox(
+                                              width: 320,
+                                              child: nowIsland(),
+                                            ),
+                                          )
+                                        : const SizedBox(height: 0),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            // DJ already shows the full player.
+                            if (page != 4)
+                              dock()
+                            else
+                              const SizedBox(height: 8),
+                          ],
+                        ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
                                 child: Column(
                                   children: [
                                     header(wide),
@@ -610,49 +469,49 @@ extension _Shell on _HomeState {
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                            if (page != 4)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                child: mini(wide),
+                              ),
+                            if (!wide)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  left: 12,
+                                  right: 12,
+                                  top: 4,
+                                  bottom:
+                                      MediaQuery.paddingOf(context).bottom > 0
+                                      ? 0
+                                      : 8,
+                                ),
+                                child: ValueListenableBuilder(
+                                  valueListenable: playback,
+                                  builder: (context, _, _) {
+                                    final track =
+                                        studio.currentState?.selection;
+                                    final index = track == null
+                                        ? -1
+                                        : artOf(track);
+                                    return MusicPhoneNav(
+                                      selectedPage: page,
+                                      onSelect: go,
+                                      onSearch: openSearch,
+                                      trackAccent:
+                                          index >= 0 && index < tints.length
+                                          ? tints[index]
+                                          : null,
+                                      frostedOnly: FrostedMode.of(context),
+                                    );
+                                  },
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      // DJ already shows the full player; keep the bar elsewhere.
-                      if (page != 4)
-                        // The transport spans the window, per the design spec.
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: wide ? 8 : 12,
-                          ),
-                          child: mini(wide),
-                        ),
-                      if (!wide)
-                        Padding(
-                          padding: EdgeInsets.only(
-                            left: 12,
-                            right: 12,
-                            top: 4,
-                            bottom: MediaQuery.paddingOf(context).bottom > 0
-                                ? 0
-                                : 8,
-                          ),
-                          child: ValueListenableBuilder(
-                            valueListenable: playback,
-                            builder: (context, _, _) {
-                              final track = studio.currentState?.selection;
-                              final index = track == null ? -1 : artOf(track);
-                              return MusicPhoneNav(
-                                selectedPage: page,
-                                onSelect: go,
-                                onSearch: openSearch,
-                                trackAccent: index >= 0 && index < tints.length
-                                    ? tints[index]
-                                    : null,
-                                frostedOnly: FrostedMode.of(context),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
               ),
             ],
           ),

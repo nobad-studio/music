@@ -740,3 +740,11 @@ class _LyricScrollState extends State<_LyricScroll> {
     );
   }
 }
+
+/// Synced lyrics that follow playback; used by the Now playing panel.
+class LyricsPane extends StatelessWidget {
+  final StudioState studio;
+  const LyricsPane(this.studio, {super.key});
+  @override
+  Widget build(BuildContext context) => _LyricScroll(studio);
+}

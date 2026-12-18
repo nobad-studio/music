@@ -9,9 +9,7 @@ abstract final class AppTheme {
   static ThemeData _build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final surface = isDark ? AppPalette.darkSurface0 : AppPalette.lightSurface0;
-    final text = isDark
-        ? AppPalette.darkNeutral[10]
-        : AppPalette.lightNeutral[10];
+    final text = isDark ? AppPalette.bone : AppPalette.lightNeutral[10];
     final accent = isDark ? AppPalette.darkAccent : AppPalette.lightAccent;
     final scheme =
         ColorScheme.fromSeed(
@@ -28,7 +26,7 @@ abstract final class AppTheme {
           surface: surface,
           onSurface: text,
           onSurfaceVariant: isDark
-              ? AppPalette.darkNeutral[8]
+              ? AppPalette.ash
               : AppPalette.lightNeutral[7],
           surfaceContainerLowest: isDark
               ? AppPalette.darkNeutral[0]
@@ -58,9 +56,8 @@ abstract final class AppTheme {
       labelMedium: AppType.caption,
       labelSmall: AppType.overline,
     );
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-    );
+    // Buttons are pills; cards and sheets use the larger curves.
+    const shape = StadiumBorder();
 
     return ThemeData(
       useMaterial3: true,

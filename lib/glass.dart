@@ -111,9 +111,14 @@ class Glass extends StatelessWidget {
   final double radius, opacity, blur;
   final EdgeInsetsGeometry padding;
   final Color? tint;
+
+  /// See-through: the tint is not flattened onto the page surface, so the
+  /// aura behind shows. High contrast still gets an opaque surface.
+  final bool clear;
   const Glass({
     super.key,
     required this.child,
+    this.clear = false,
     this.radius = AppRadius.card,
     this.opacity = .62,
     this.blur = AppGlass.blur,
@@ -132,12 +137,14 @@ class Glass extends StatelessWidget {
     final body = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: r,
-        color: Color.alphaBlend(
-          base.withValues(
-            alpha: opacity.clamp(AppGlass.tintMin, AppGlass.tintMax),
-          ),
-          surface,
-        ),
+        color: clear && !contrast
+            ? base.withValues(alpha: opacity)
+            : Color.alphaBlend(
+                base.withValues(
+                  alpha: opacity.clamp(AppGlass.tintMin, AppGlass.tintMax),
+                ),
+                surface,
+              ),
         border: Border.all(
           color: shade(
             c,
@@ -149,7 +156,11 @@ class Glass extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Padding(padding: padding, child: child),
+          // Rows inside keep their ink ripples above the tint.
+          Material(
+            type: MaterialType.transparency,
+            child: Padding(padding: padding, child: child),
+          ),
           Positioned(
             left: 0,
             right: 0,
@@ -379,4 +390,105 @@ int _stableHash(String value) {
     hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
   }
   return hash;
+}
+
+/// The ambient light behind the glass. Its colours come from the current
+/// album art and drift to the next track's colours when the track changes.
+/// It only animates on that change, so idle playback costs nothing.
+class Aura extends StatefulWidget {
+  final Data? track;
+  const Aura(this.track, {super.key});
+  @override
+  State<Aura> createState() => _AuraState();
+}
+
+class _AuraState extends State<Aura> {
+  static final _cache = <String, (Color, Color)>{};
+  static const _idle = (AppPalette.brandOrange, Color(0xff4a1f5c));
+  (Color, Color) colors = _idle;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(Aura old) {
+    super.didUpdateWidget(old);
+    final before = old.track == null ? null : id(old.track!);
+    final after = widget.track == null ? null : id(widget.track!);
+    if (before != after) _resolve();
+  }
+
+  Future<void> _resolve() async {
+    final track = widget.track;
+    if (track == null) {
+      setState(() => colors = _idle);
+      return;
+    }
+    final key = id(track);
+    final cached = _cache[key];
+    if (cached != null) {
+      setState(() => colors = cached);
+      return;
+    }
+    // Instant fallback from the track's tint, then the real artwork colours.
+    final tint = tints[artOf(track) % tints.length];
+    setState(() => colors = (tint, AppPalette.brandOrange));
+    final provider = artworkProvider(track);
+    if (provider == null) return;
+    try {
+      final scheme = await ColorScheme.fromImageProvider(
+        provider: provider,
+        brightness: Brightness.dark,
+      );
+      final found = (scheme.primary, scheme.tertiary);
+      _cache[key] = found;
+      if (mounted && widget.track != null && id(widget.track!) == key) {
+        setState(() => colors = found);
+      }
+    } catch (_) {
+      // Unreadable artwork keeps the tint fallback.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = FrostedMode.modeOf(context);
+    final surface = Theme.of(context).colorScheme.surface;
+    if (mode == AppMaterialMode.solid || MediaQuery.highContrastOf(context)) {
+      return ColoredBox(color: surface);
+    }
+    final still = MediaQuery.disableAnimationsOf(context);
+    final duration = still ? Duration.zero : const Duration(milliseconds: 1400);
+    // Each track places its light slightly differently.
+    final seed = widget.track == null ? 0 : id(widget.track!).hashCode;
+    final x = ((seed % 7) - 3) / 6, y = (((seed ~/ 7) % 5) - 2) / 5;
+    Widget glow(Color c, Alignment at, double radius, double alpha) =>
+        AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: at,
+              radius: radius,
+              colors: [
+                c.withValues(alpha: alpha),
+                c.withValues(alpha: 0),
+              ],
+            ),
+          ),
+        );
+    return ColoredBox(
+      color: surface,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          glow(colors.$1, Alignment(-.7 + x * .4, -.9 + y * .3), 1.1, .30),
+          glow(colors.$2, Alignment(.8 - x * .3, .9 - y * .3), 1.0, .22),
+        ],
+      ),
+    );
+  }
 }

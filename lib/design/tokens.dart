@@ -12,10 +12,14 @@ abstract final class AppSpacing {
 }
 
 abstract final class AppRadius {
-  static const double chip = 4;
-  static const double artwork = 6;
-  static const double card = 8;
-  static const double sheet = 12;
+  // Curvy by design: radius grows with the size of the surface.
+  static const double chip = 999; // pills
+  static const double artwork = 10;
+  static const double tile = 14;
+  static const double card = 16;
+  static const double sheet = 24;
+  static const double island = 24; // floating glass panels
+  static const double dock = 28; // the player dock
   static const double round = 999;
 }
 
@@ -64,6 +68,13 @@ abstract final class AppPalette {
   static const lightSurface1 = Color(0xfff0f2f2);
   static const lightSurface2 = Color(0xffe7eaeb);
   static const lightSurface3 = Color(0xffd9dee0);
+
+  /// Warm white for primary text and Ash for secondary text.
+  static const bone = Color(0xfff4f1ec);
+  static const ash = Color(0xffa39e99);
+
+  /// Smoked glass base for floating islands.
+  static const smoke = Color(0xff161414);
 
   /// The one NOBAD orange shared by every NOBAD product.
   static const brandOrange = Color(0xffff4d00);

@@ -10,6 +10,7 @@ import 'tools.dart';
 import 'evolution.dart';
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'dart:io';
 
@@ -40,6 +41,7 @@ import 'local_playlist_panel.dart';
 
 part 'shell.dart';
 part 'browse.dart';
+part 'islands.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -110,7 +112,8 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   void redraw(VoidCallback fn) => setState(fn);
   late Agent a = widget.agent;
-  int page = 0, filter = 0;
+  int page = 0, filter = 0, nowTab = 0, homeFilter = 0;
+  bool nowPanel = true;
   String status = '', profile = '';
   bool busy = false;
   final studio = GlobalKey<StudioState>();
@@ -1348,18 +1351,7 @@ class _HomeState extends State<Home> {
         ],
       ],
       if (page == 0 && query.isEmpty) ...[
-        if (a.web.isEmpty && mix.isEmpty) browseStart(),
-        if (a.web.isEmpty) ...[
-          // With listening history the card offers a personal Smart dig.
-          if (a.plan().isNotEmpty) hero(wide),
-          if (studio.currentState?.songs.isNotEmpty == true)
-            recordShelf(
-              'On this device',
-              studio.currentState!.songs,
-              local: true,
-            ),
-          stationShelf(wide),
-        ],
+        if (a.web.isEmpty) ...homeTop(wide),
         if (a.web.isNotEmpty || status.isNotEmpty)
           section(
             'Made for you',
@@ -1390,18 +1382,6 @@ class _HomeState extends State<Home> {
           onPressed: () => dig(search.text),
           icon: const Icon(Icons.travel_explore_rounded),
           label: Text('Search online for "${search.text}"'),
-        ),
-      if (page == 0 &&
-          query.isEmpty &&
-          a.web.isEmpty &&
-          a.votes.values.any((v) => v['like'] == true))
-        recordShelf(
-          'Liked songs',
-          a.votes.values
-              .where((v) => v['like'] == true)
-              .toList()
-              .reversed
-              .toList(),
         ),
       if (page == 1)
         Wrap(
