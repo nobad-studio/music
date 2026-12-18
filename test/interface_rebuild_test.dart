@@ -38,7 +38,8 @@ void main() {
         await tester.tap(idle);
         await tester.pumpAndSettle();
         expect(find.text('Back to music'), findsOneWidget);
-        expect(transport, findsOneWidget);
+        // DJ shows the full player, so the bar steps aside there.
+        expect(transport, findsNothing);
       } else {
         expect(transport, findsNothing);
         expect(find.byKey(const ValueKey('music-nav-1')), findsOneWidget);

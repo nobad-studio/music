@@ -614,7 +614,8 @@ extension _Shell on _HomeState {
                           ),
                         ),
                       ),
-                      if (wide || page != 4)
+                      // DJ already shows the full player; keep the bar elsewhere.
+                      if (page != 4)
                         // The transport spans the window, per the design spec.
                         Padding(
                           padding: EdgeInsets.symmetric(

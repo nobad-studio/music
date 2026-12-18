@@ -808,7 +808,6 @@ class _HomeState extends State<Home> {
   // Apple Music matches for the last typed search, shown on the Search page.
   final catalogResults = <String, Data>{};
   String catalogQuery = '', catalogStatus = '';
-  bool directSearch = false;
   Future<void> catalogDialog() async {
     final term = await field('Search songs, artists or albums');
     if (mounted && term != null && term.trim().isNotEmpty) dig(term);
@@ -860,7 +859,6 @@ class _HomeState extends State<Home> {
     if (found.isEmpty) {
       setState(() {
         a.web.clear();
-        directSearch = term != null;
         status = failed > 0
             ? 'Apple Music search is unavailable. Try again.'
             : 'No catalog matches for ${plan.join(' / ')}.';
@@ -874,7 +872,6 @@ class _HomeState extends State<Home> {
       a.web
         ..clear()
         ..addAll(found);
-      directSearch = term != null;
       a.round++;
       search.clear();
       page = 0;
@@ -920,7 +917,6 @@ class _HomeState extends State<Home> {
           ..clear()
           ..addAll(found);
         page = 0;
-        directSearch = false;
         search.clear();
         status = 'Last.fm • ${names.join(' / ')}';
       });
@@ -1101,6 +1097,13 @@ class _HomeState extends State<Home> {
               ],
             ),
           ),
+          // Owned audio plays here; other rows open a provider instead.
+          if (t['path'] is String && (t['path'] as String).isNotEmpty)
+            IconButton(
+              tooltip: 'Play',
+              onPressed: () => studio.currentState?.play(t),
+              icon: const Icon(Icons.play_arrow_rounded),
+            ),
           if (catalogLink != null && wide)
             IconButton(
               tooltip: 'Open in Apple Music',
@@ -1253,7 +1256,7 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 600;
-    final mix = directSearch ? a.web.values.toList() : a.mix();
+    final mix = a.mix();
     final query = clean(search.text);
     final localTracks = studio.currentState?.songs ?? db?.local() ?? <Data>[];
     final searchTracks = <String, Data>{
@@ -1359,7 +1362,7 @@ class _HomeState extends State<Home> {
         ],
         if (a.web.isNotEmpty || status.isNotEmpty)
           section(
-            directSearch ? 'Search results' : 'Made for you',
+            'Made for you',
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1374,7 +1377,6 @@ class _HomeState extends State<Home> {
                     icon: const Icon(Icons.close_rounded, size: 18),
                     onPressed: () => setState(() {
                       a.web.clear();
-                      directSearch = false;
                       status = '';
                     }),
                   ),
@@ -1654,6 +1656,9 @@ class _HomeState extends State<Home> {
                         change(() {
                           a = Agent();
                           profile = status = '';
+                          search.clear();
+                          catalogResults.clear();
+                          catalogQuery = catalogStatus = '';
                         });
                       }
                     },
