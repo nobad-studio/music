@@ -5,7 +5,9 @@ extension _Suggest on _HomeState {
   Future<Iterable<Data>> suggestions(TextEditingValue value) async {
     final raw = value.text.trim();
     final q = clean(raw);
-    if (q.length < 2) return const [];
+    // Search shows full live results on its own page; the drop-down is for
+    // jumping to a song while you filter your library.
+    if (q.length < 2 || page != 1) return const [];
     final mine = <String, Data>{
       for (final t in [
         ...?studio.currentState?.songs,
@@ -57,7 +59,7 @@ extension _Suggest on _HomeState {
         child: Padding(
           padding: const EdgeInsets.only(top: 8),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460, maxHeight: 440),
+            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 560),
             // The list drops in with a short fade and slide.
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
@@ -99,13 +101,13 @@ extension _Suggest on _HomeState {
                             ? scheme.onSurface.withValues(alpha: .08)
                             : null,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
+                          horizontal: 14,
+                          vertical: 10,
                         ),
                         child: Row(
                           children: [
                             SizedBox.square(
-                              dimension: 40,
+                              dimension: 52,
                               child: query
                                   ? Icon(
                                       Icons.search_rounded,

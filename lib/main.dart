@@ -22,6 +22,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'agent.dart';
+import 'brain.dart';
 import 'services.dart';
 
 import 'package:flutter/services.dart';
@@ -149,6 +150,12 @@ class _HomeState extends State<Home> {
   }
 
   bool spotifyLinked = false;
+  bool aiReady = false;
+  double? aiProgress;
+  // Songs found by meaning for the current search text.
+  String meaningQuery = '';
+  List<Data> meaningHits = [];
+  Timer? meaningTimer;
   Data? ytTrack;
   String? ytVideo;
   final ytKey = GlobalKey<YouTubeBoxState>();
@@ -329,6 +336,12 @@ class _HomeState extends State<Home> {
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => evaluate());
       refreshKeys();
+      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+        // The on-device model starts in the background if it is installed.
+        Brain.instance.load().then((ok) {
+          if (mounted && ok) setState(() => aiReady = true);
+        }, onError: (_) {});
+      }
       if (online) {
         // Fresh charts and Spotify data on start, then every 30 minutes.
         WidgetsBinding.instance.addPostFrameCallback(
@@ -419,109 +432,6 @@ class _HomeState extends State<Home> {
       '',
     ),
   };
-  Future<void> setup() async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) => AlertDialog(
-          title: const Text('Personal connections'),
-          content: SizedBox(
-            width: 460,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Optional. Saved on this device with Windows DPAPI or Android Keystore. Spotify tokens expire. Leave a field empty to remove it.',
-                  ),
-                  const SizedBox(height: 12),
-                  if (Platform.isWindows)
-                    ListTile(
-                      title: const Text('Sign in with Spotify'),
-                      subtitle: const Text(
-                        'Register $callbackUri in Spotify Developer Dashboard. Enter your app Client ID.',
-                      ),
-                      leading: const Icon(Icons.login),
-                      onTap: () async {
-                        Navigator.pop(ctx);
-                        await task(connectSpotify);
-                      },
-                    ),
-                  if (Platform.isWindows)
-                    TextButton(
-                      onPressed: () async {
-                        await Vault.write('spotifySession', '');
-                        await Vault.write('spotify', '');
-                        await refreshKeys();
-                        if (mounted) setState(() => profile = '');
-                        if (ctx.mounted) update(() {});
-                      },
-                      child: const Text('Disconnect Spotify on this device'),
-                    ),
-                  for (final entry in Vault.labels.entries)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        saved.contains(entry.key) ? Icons.lock : Icons.add,
-                      ),
-                      title: Text(entry.value),
-                      subtitle: Text(
-                        saved.contains(entry.key)
-                            ? 'Saved · tap to replace or remove'
-                            : 'Tap to configure',
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Setup instructions',
-                        icon: const Icon(Icons.help_outline_rounded),
-                        onPressed: () {
-                          final instruction = instructions[entry.key]!;
-                          showDialog<void>(
-                            context: ctx,
-                            builder: (c) => AlertDialog(
-                              title: Text(entry.value),
-                              content: Text(instruction.$1),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c),
-                                  child: const Text('Done'),
-                                ),
-                                if (instruction.$2.isNotEmpty)
-                                  FilledButton(
-                                    onPressed: () =>
-                                        open(Uri.parse(instruction.$2)),
-                                    child: const Text('Open provider'),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                      onTap: () async {
-                        final value = await field(entry.value, secret: true);
-                        if (value == null) return;
-                        try {
-                          await Vault.write(entry.key, value);
-                          await refreshKeys();
-                          if (ctx.mounted) update(() {});
-                        } catch (_) {
-                          message('Could not save with device encryption.');
-                        }
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Future<String?> credential(String key) async {
     final stored = await Vault.read(key);
@@ -684,6 +594,22 @@ class _HomeState extends State<Home> {
         if (local != null && text.toLowerCase().startsWith('play ')) {
           setState(() => page = 4);
           await studio.currentState?.play(local);
+        } else if (aiReady && command['tool'] == 'search_music') {
+          // On device: play what fits the request from your own music.
+          final pool = <String, Data>{
+            for (final t in a.history.values) id(t): t,
+            for (final t in a.votes.values)
+              if (t['like'] != false) id(t): t,
+            for (final t in studio.currentState?.songs ?? <Data>[]) id(t): t,
+          }.values.toList();
+          final hits = await Brain.instance.search(text, pool, limit: 25);
+          if (!mounted) return;
+          if (hits.length >= 3) {
+            message('Playing ${hits.length} songs for "$arg"');
+            await playHere(hits.first.$1, [for (final h in hits) h.$1], 0);
+          } else {
+            dig(arg);
+          }
         } else {
           dig(arg);
         }
@@ -740,6 +666,8 @@ class _HomeState extends State<Home> {
   void dispose() {
     playback.dispose();
     maintenance?.cancel();
+    liveTimer?.cancel();
+    meaningTimer?.cancel();
     dataTimer?.cancel();
     browserWatch.stop();
     searchFocus.removeListener(_searchFocusChanged);
@@ -930,6 +858,43 @@ class _HomeState extends State<Home> {
   // Apple Music matches for the last typed search, shown on the Search page.
   final catalogResults = <String, Data>{};
   String catalogQuery = '', catalogStatus = '';
+  Timer? liveTimer;
+  int liveTicket = 0;
+  bool liveLoading = false;
+
+  /// Searches the catalog as you type, a moment after you stop typing.
+  void liveSearch(String text) {
+    liveTimer?.cancel();
+    final q = text.trim();
+    if (clean(q).length < 2 || !online || clean(q) == catalogQuery) return;
+    liveTimer = Timer(const Duration(milliseconds: 380), () async {
+      final ticket = ++liveTicket;
+      redraw(() => liveLoading = true);
+      final found = <String, Data>{};
+      var failed = false;
+      try {
+        for (final t in await discover(q)) {
+          found[id(t)] = t;
+        }
+      } catch (_) {
+        failed = true;
+      }
+      if (!mounted || ticket != liveTicket) return;
+      redraw(() {
+        liveLoading = false;
+        catalogQuery = clean(q);
+        catalogResults
+          ..clear()
+          ..addAll(found);
+        catalogStatus = failed
+            ? 'The catalog is unavailable right now. Your library matches are below.'
+            : found.isEmpty
+            ? 'No catalog matches.'
+            : '';
+      });
+    });
+  }
+
   Future<void> catalogDialog() async {
     final term = await field('Search songs, artists or albums');
     if (mounted && term != null && term.trim().isNotEmpty) dig(term);
@@ -1371,35 +1336,113 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget panel(String title, String description, List<Widget> actions) =>
-      Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.x3),
-        padding: const EdgeInsets.all(AppSpacing.x4),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.onSurface
-                .withValues(alpha: .08),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            heading(title),
-            const SizedBox(height: AppSpacing.x2),
-            Text(description, style: AppType.body),
-            if (actions.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.x3),
-              Wrap(
-                spacing: AppSpacing.x2,
-                runSpacing: AppSpacing.x2,
-                children: actions,
-              ),
-            ],
+  static const _panelIcons = {
+    'Account clues': Icons.manage_search_rounded,
+    'Android media': Icons.phone_android_rounded,
+    'Appearance & accessibility': Icons.palette_rounded,
+    'Browser history': Icons.public_rounded,
+    'Conductor': Icons.auto_awesome_rounded,
+    'Device storage': Icons.sd_storage_rounded,
+    'Discovery': Icons.explore_rounded,
+    'Full songs': Icons.smart_display_rounded,
+    'Learning from feedback': Icons.thumbs_up_down_rounded,
+    'Listening by hour': Icons.schedule_rounded,
+    'Listening context': Icons.wb_twilight_rounded,
+    'Listening elsewhere': Icons.headphones_rounded,
+    'Listening timeline': Icons.timeline_rounded,
+    'Local history': Icons.history_rounded,
+    'Model history': Icons.insights_rounded,
+    'Next search': Icons.travel_explore_rounded,
+    'Playback & lyrics': Icons.lyrics_rounded,
+    'Privacy dashboard': Icons.shield_rounded,
+    'Sync status': Icons.sync_rounded,
+    'Windows behavior': Icons.desktop_windows_rounded,
+    'This week': Icons.calendar_view_week_rounded,
+    'About & help': Icons.info_rounded,
+  };
+
+  /// A settings-style glass card: icon, title and description, with a lone
+  /// switch sitting on the right like a native settings row.
+  Widget panel(String title, String description, List<Widget> actions) {
+    final scheme = Theme.of(context).colorScheme;
+    final toggle = actions.length == 1 && actions.first is Switch;
+    final icon = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppPalette.brandOrange.withValues(alpha: .32),
+            AppPalette.brandOrange.withValues(alpha: .1),
           ],
         ),
-      );
+      ),
+      child: Icon(
+        _panelIcons[title] ?? Icons.tune_rounded,
+        size: 20,
+        color: AppPalette.brandOrange,
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.x3),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: .075),
+            Colors.white.withValues(alpha: .025),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: .09)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          icon,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppType.bodyStrong.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: AppType.body.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+                if (actions.isNotEmpty && !toggle) ...[
+                  const SizedBox(height: AppSpacing.x3),
+                  Wrap(
+                    spacing: AppSpacing.x2,
+                    runSpacing: AppSpacing.x2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (toggle) ...[const SizedBox(width: 12), actions.first],
+        ],
+      ),
+    );
+  }
+
   Widget hours(Store s) {
     final bins = List.filled(24, 0);
     for (final r in s.db.select(
@@ -1448,6 +1491,14 @@ class _HomeState extends State<Home> {
       for (final t in localTracks) id(t): t,
       if (query == catalogQuery) ...catalogResults,
     };
+    if (page == 5 && aiReady && query.length >= 3 && query != meaningQuery) {
+      meaningQuery = query;
+      meaningTimer?.cancel();
+      meaningTimer = Timer(
+        const Duration(milliseconds: 350),
+        () => findByMeaning(search.text, searchTracks.values.toList()),
+      );
+    }
     final list = page == 5
         ? (query.isEmpty ? <Data>[] : searchTracks.values.toList())
         : page == 0
@@ -1470,6 +1521,10 @@ class _HomeState extends State<Home> {
               ).contains(query),
         )
         .toList();
+    if (page == 5 && query.isNotEmpty && meaningQuery == query) {
+      final shown = {for (final t in visible) id(t)};
+      visible.addAll(meaningHits.where((t) => shown.add(id(t))));
+    }
     final top = <Widget>[
       if (page == 5) ...[
         if (query.isEmpty) ...[
@@ -1478,23 +1533,36 @@ class _HomeState extends State<Home> {
             leading: const Icon(Icons.search_rounded),
             title: const Text('Search songs, artists or albums'),
             subtitle: const Text(
-              'Your files, likes and history match as you type. Press Enter to also search Apple Music.',
+              'Results appear as you type: your music first, then the whole catalog.',
             ),
           ),
           ...searchBrowse(wide),
         ] else ...[
+          AnimatedSwitcher(
+            duration: _ms(context, 200),
+            child: liveLoading
+                ? const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  )
+                : const SizedBox(height: 2),
+          ),
           if (query == catalogQuery && catalogResults.isNotEmpty)
             ...richResults(catalogResults.values.toList(), wide),
-          section(
-            query == catalogQuery && catalogResults.isNotEmpty
-                ? 'All songs'
-                : 'Results',
-            TextButton.icon(
-              onPressed: busy ? null : () => dig(search.text),
-              icon: const Icon(Icons.travel_explore_rounded, size: 17),
-              label: const Text('Search Apple Music'),
+          if (visible.isNotEmpty)
+            section(
+              query == catalogQuery && catalogResults.isNotEmpty
+                  ? 'All songs'
+                  : 'From your music',
+              Text(
+                meaningHits.isNotEmpty && meaningQuery == query
+                    ? 'Includes matches by meaning'
+                    : '${visible.length} songs',
+                style: AppType.caption.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
-          ),
           if (query == catalogQuery && catalogStatus.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.x2),
@@ -1510,13 +1578,13 @@ class _HomeState extends State<Home> {
               'Full tracks on Audius',
               feed('audius:$query', () => audiusSearch(search.text)),
             ),
-          if (visible.isEmpty)
+          if (visible.isEmpty &&
+              !liveLoading &&
+              (query == catalogQuery || !online))
             const ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text('No matching tracks'),
-              subtitle: Text(
-                'Try another spelling, or press Search Apple Music.',
-              ),
+              title: Text('No matching songs'),
+              subtitle: Text('Try another spelling or fewer words.'),
             ),
         ],
       ],
@@ -1631,6 +1699,7 @@ class _HomeState extends State<Home> {
           ),
         ),
       if (page == 2) ...[
+        tasteHero(wide),
         panel(
           'Discovery',
           'Adjust variety in the next mix. ${(100 * a.explore).round()}%',
@@ -1693,9 +1762,11 @@ class _HomeState extends State<Home> {
         ]),
         panel(
           'Conductor',
-          'Rules work offline. Ollama sends your command to localhost. Cloud sends only your command to OpenAI.',
+          aiReady
+              ? 'On device understands what you mean and never leaves this PC. Rules match keywords. Cloud sends only your command to OpenAI.'
+              : 'Rules match keywords offline. Download the on-device model in Connections for meaning-based answers. Cloud sends only your command to OpenAI.',
           [
-            for (final model in ['Rules', 'Ollama', 'Cloud'])
+            for (final model in ['Rules', if (aiReady) 'On device', 'Cloud'])
               ChoiceChip(
                 label: Text(model),
                 selected: (db?.get('model') ?? 'Rules') == model,

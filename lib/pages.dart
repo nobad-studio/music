@@ -97,15 +97,7 @@ extension _Pages on _HomeState {
           feed('new:$cc:region', () => newReleases(cc)),
           subtitle: 'Charting in $name, out in the last six weeks',
         ),
-        if (!spotifyLinked)
-          connectCard(
-            title: 'Bring in your Spotify',
-            body: 'Top tracks, recent plays, liked songs and new releases, refreshed automatically.',
-            action: 'Connect',
-            color: const Color(0xff1db954),
-            icon: Icons.graphic_eq_rounded,
-            onTap: connectSpotify,
-          ),
+        if (!spotifyLinked) spotifyCard(),
         feedShelf(
           'New on Spotify',
           feed('spotify:new:$cc:region', () async {
@@ -533,6 +525,138 @@ extension _Pages on _HomeState {
             ),
           ),
           const SizedBox(width: 136),
+        ],
+      ),
+    );
+  }
+
+  /// Big numbers and your most played artists at the top of Taste.
+  Widget tasteHero(bool wide) {
+    final scheme = Theme.of(context).colorScheme;
+    final counts = <String, int>{};
+    for (final t in a.history.values) {
+      final name = mainArtist('${t['artist']}');
+      if (name.isEmpty) continue;
+      counts[name] = (counts[name] ?? 0) + 1;
+    }
+    final top =
+        (counts.entries.toList()..sort((x, y) => y.value.compareTo(x.value)))
+            .take(6)
+            .toList();
+    final liked = a.votes.values.where((v) => v['like'] == true).length;
+    Widget stat(String value, String label, IconData icon) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.white.withValues(alpha: .08),
+              Colors.white.withValues(alpha: .02),
+            ],
+          ),
+          border: Border.all(color: Colors.white.withValues(alpha: .09)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: AppPalette.brandOrange),
+            const SizedBox(height: 10),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: AppType.display.copyWith(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -1,
+                ),
+              ),
+            ),
+            Text(
+              label,
+              style: AppType.caption.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.x4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              stat('${a.history.length}', 'Songs heard', Icons.history_rounded),
+              const SizedBox(width: 10),
+              stat('$liked', 'Liked', Icons.favorite_rounded),
+              const SizedBox(width: 10),
+              stat(
+                '${counts.length}',
+                'Artists',
+                Icons.mic_external_on_rounded,
+              ),
+            ],
+          ),
+          if (top.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Text('Your top artists', style: AppType.title),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 128,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: top.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (context, i) {
+                  final e = top[i];
+                  final sample = a.history.values.firstWhere(
+                    (t) => mainArtist('${t['artist']}') == e.key,
+                  );
+                  return _Press(
+                    radius: 60,
+                    semantics: 'Search ${e.key}',
+                    onTap: () {
+                      search.text = e.key;
+                      _visit(5);
+                      liveSearch(e.key);
+                      redraw(() {});
+                    },
+                    child: SizedBox(
+                      width: 92,
+                      child: Column(
+                        children: [
+                          SizedBox.square(
+                            dimension: 80,
+                            child: ClipOval(
+                              child: TrackArtwork(sample, radius: 40),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            e.key,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.bodyStrong,
+                          ),
+                          Text(
+                            '${e.value} plays',
+                            style: AppType.caption.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );

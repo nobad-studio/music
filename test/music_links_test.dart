@@ -10,12 +10,21 @@ import 'package:nobad_music/lyrics.dart';
 void main() {
   test('only music, music news and setup pages may open', () {
     expect(allowedLink(Uri.parse('https://open.spotify.com/track/x')), isTrue);
-    expect(allowedLink(Uri.parse('https://music.youtube.com/watch?v=a')), isTrue);
-    expect(allowedLink(Uri.parse('https://artist.bandcamp.com/track/a')), isTrue);
+    expect(
+      allowedLink(Uri.parse('https://music.youtube.com/watch?v=a')),
+      isTrue,
+    );
+    expect(
+      allowedLink(Uri.parse('https://artist.bandcamp.com/track/a')),
+      isTrue,
+    );
     expect(allowedLink(Uri.parse('https://www.billboard.com/music/x')), isTrue);
     expect(allowedLink(Uri.parse('https://example.com/')), isFalse);
     expect(allowedLink(Uri.parse('http://open.spotify.com/track/x')), isFalse);
-    expect(allowedLink(Uri.parse('https://evil.com.spotify.example/')), isFalse);
+    expect(
+      allowedLink(Uri.parse('https://evil.com.spotify.example/')),
+      isFalse,
+    );
     expect(allowedLink(Uri.parse('https://u:p@open.spotify.com/')), isFalse);
   });
 
@@ -46,7 +55,11 @@ void main() {
     final names = a.history.values.map((t) => '${t['artist']}|${t['title']}');
     expect(
       names,
-      unorderedEquals(['Arijit Singh|Kesariya', 'Lumen|Night Drive', 'Lumen|Glow']),
+      unorderedEquals([
+        'Arijit Singh|Kesariya',
+        'Lumen|Night Drive',
+        'Lumen|Glow',
+      ]),
     );
   });
 
@@ -66,15 +79,22 @@ void main() {
   });
 
   test('browser media titles become clean songs', () {
-    expect(cleanNowPlaying('ArijitSinghVEVO', 'Arijit Singh - Kesariya (Official Video)'),
-        ('Arijit Singh', 'Kesariya'));
+    expect(
+      cleanNowPlaying(
+        'ArijitSinghVEVO',
+        'Arijit Singh - Kesariya (Official Video)',
+      ),
+      ('Arijit Singh', 'Kesariya'),
+    );
     expect(cleanNowPlaying('Lumen - Topic', 'Glow'), ('Lumen', 'Glow'));
     expect(cleanNowPlaying('', ''), isNull);
   });
 
   test('plain lyrics get spread over the song', () {
     final lrc = autoTime('one\ntwo\n\nthree', 180000);
-    final stamps = RegExp(r'\[(\d+):(\d{2})\.(\d{2})\]').allMatches(lrc).toList();
+    final stamps = RegExp(r'\[(\d+):(\d{2})\.(\d{2})\]')
+        .allMatches(lrc)
+        .toList();
     expect(stamps, hasLength(3));
     int ms(Match m) => int.parse(m[1]!) * 60000 + int.parse(m[2]!) * 1000;
     expect(ms(stamps[0]), greaterThan(3000));

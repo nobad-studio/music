@@ -93,7 +93,7 @@ void main() {
       final input = find.byKey(const ValueKey('music-search-field'));
       await tester.enterText(input, 'missing');
       await tester.pumpAndSettle();
-      expect(find.text('No matching tracks'), findsOneWidget);
+      expect(find.text('No matching songs'), findsOneWidget);
       await tester.enterText(input, 'Distinct Track');
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(id(t))), findsOneWidget);

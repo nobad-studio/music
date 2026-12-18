@@ -113,8 +113,8 @@ void main() {
           expect(find.text('Appearance & accessibility'), findsOneWidget);
         }
         if (label == 'Connections') {
-          expect(find.text('Audio output'), findsOneWidget);
-          expect(find.text('Unavailable'), findsOneWidget);
+          expect(find.text('Connect Spotify'), findsOneWidget);
+          expect(find.text('YouTube Data API key'), findsOneWidget);
         }
       }
       await tester.tap(find.byTooltip('Undo rating').first);

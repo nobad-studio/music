@@ -49,9 +49,32 @@ extension _Shell on _HomeState {
     ),
   );
 
+  Widget groupLabel(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 12, 0, 10),
+    child: Text(
+      text,
+      style: AppType.title.copyWith(
+        fontSize: 15,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+
   Widget settingsPage() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      groupLabel('Playback'),
+      if (YouTubeBox.supported)
+        panel(
+          'Full songs',
+          'Songs you don\'t own play in full with YouTube\'s own player inside the app. Off plays 30-second previews instead.',
+          [
+            Switch(
+              value: db?.get('fullSongs') != 'false',
+              onChanged: (v) => redraw(() => db?.put('fullSongs', '$v')),
+            ),
+          ],
+        ),
       if (NowPlayingWatch.supported)
         panel(
           'Listening elsewhere',
@@ -66,6 +89,7 @@ extension _Shell on _HomeState {
             ),
           ],
         ),
+      groupLabel('Look & feel'),
       panel(
         'Appearance & accessibility',
         'NOBAD Music stays dark. Choose the surface treatment; high contrast and reduced motion follow your system settings.',
@@ -109,6 +133,7 @@ extension _Shell on _HomeState {
           ),
         ],
       ),
+      groupLabel('System'),
       if (Platform.isWindows)
         panel(
           'Windows behavior',
@@ -159,42 +184,38 @@ extension _Shell on _HomeState {
   Widget connectionsPage() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      panel(
-        'Audio output',
-        'Playback uses the default output selected by Windows or Android. In-app device selection is unavailable in this build.',
-        [const Chip(label: Text('Unavailable'))],
+      Text(
+        'Connect only what you use. Keys stay in this device\'s secure store.',
+        style: AppType.body.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
-      panel(
-        'Connected services',
-        '${saved.length} credentials saved on this device. Configure only services you choose; credentials stay in the platform secure store.',
-        [
-          FilledButton.icon(
-            onPressed: setup,
-            icon: const Icon(Icons.key_rounded),
-            label: const Text('Manage API keys'),
-          ),
-          OutlinedButton(
-            onPressed: busy ? null : openStreamingLink,
-            child: const Text('Play a streaming link'),
-          ),
-        ],
+      spotifyCard(),
+      aiCard(),
+      const SizedBox(height: 18),
+      Text('Keys', style: AppType.title),
+      keyRow(
+        'youtube',
+        Icons.smart_display_rounded,
+        'Plays full songs from YouTube inside the app',
       ),
-      panel(
-        'API providers',
-        profile.isEmpty
-            ? 'Spotify profile unverified. Provider requests use only the credentials you configure.'
-            : 'Spotify profile · $profile',
-        [
-          OutlinedButton(
-            onPressed: busy ? null : verify,
-            child: const Text('Check Spotify'),
-          ),
-          OutlinedButton(
-            onPressed: busy ? null : youtube,
-            child: const Text('Search YouTube'),
-          ),
-        ],
+      keyRow('lastfm', Icons.hub_rounded, 'Similar artists in Smart dig'),
+      keyRow(
+        'llm',
+        Icons.cloud_rounded,
+        'Optional cloud assistant instead of the on-device model',
       ),
+      keyRow('gateway', Icons.sync_rounded, 'Sync with your own gateway'),
+      const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: busy ? null : openStreamingLink,
+          icon: const Icon(Icons.link_rounded, size: 18),
+          label: const Text('Play a streaming link'),
+        ),
+      ),
+      const SizedBox(height: 18),
       panel(
         'Sync status',
         db == null

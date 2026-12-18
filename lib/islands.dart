@@ -551,12 +551,15 @@ extension _Islands on _HomeState {
                     focusNode: searchFocus,
                     onTap: () => redraw(() {}),
                     onTapOutside: (_) => redraw(searchFocus.unfocus),
-                    onChanged: (_) => redraw(() {
-                      // Typing anywhere but Library is a search.
-                      if (page != 1 && page != 5 && search.text.isNotEmpty) {
-                        page = 5;
-                      }
-                    }),
+                    onChanged: (text) {
+                      redraw(() {
+                        // Typing anywhere but Library is a search.
+                        if (page != 1 && page != 5 && text.isNotEmpty) {
+                          _visit(5);
+                        }
+                      });
+                      if (page == 5) liveSearch(text);
+                    },
                     onSubmitted: (q) {
                       if (q.trim().isNotEmpty) dig(q);
                     },
@@ -780,13 +783,8 @@ extension _Islands on _HomeState {
         if (foundExports.isNotEmpty) exportsBanner(),
         if (picks.isNotEmpty) _Reveal(4, quickPicks(picks)),
         if (online && !spotifyLinked)
-          connectCard(
-            title: 'Make Home yours',
-            body: 'Connect Spotify and your top tracks and liked songs shape every mix here.',
-            action: 'Connect Spotify',
-            color: const Color(0xff1db954),
-            icon: Icons.graphic_eq_rounded,
-            onTap: connectSpotify,
+          spotifyCard(
+            pitch: 'Make Home yours: your top tracks and liked songs shape every mix here.',
           ),
         ...discoverShelves(),
         // With listening history the card offers a personal Smart dig.

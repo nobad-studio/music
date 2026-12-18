@@ -1,37 +1,47 @@
 part of 'main.dart';
 
 extension _YouTubeUi on _HomeState {
-  /// Plays [t] as a YouTube video inside the app. Uses the video from your
-  /// YouTube history when known, otherwise searches with your API key.
-  Future<void> playYouTube(Data t) async {
-    var video = youtubeWatchUrl('${t['sourceId'] ?? ''}')?.queryParameters['v'];
-    if (video == null) {
-      final key = await credential('youtube');
-      if (!mounted) return;
-      if (key == null || key.isEmpty) {
-        final go7 = await confirm(
-          'Connect YouTube',
-          'To find videos, add a free YouTube Data API key in Connections. '
-              'Videos then play here with YouTube\'s own player.',
-          'Open Connections',
-        );
-        if (go7) go(7);
-        return;
-      }
+  /// Whether songs without a full stream play as full songs from YouTube.
+  bool get fullSongs => YouTubeBox.supported && db?.get('fullSongs') != 'false';
+
+  /// The YouTube video id for [t]: from history, your API key, or the
+  /// public search page. Remembered on the track once found.
+  Future<String?> videoFor(Data t) async {
+    final known =
+        t['ytId'] as String? ??
+        youtubeWatchUrl('${t['sourceId'] ?? ''}')?.queryParameters['v'];
+    if (known != null) return known;
+    String? video;
+    final key = await Vault.read('youtube');
+    if (key != null && key.isNotEmpty) {
       try {
         final items = await videos(
           key,
-          '${t['artist']} ${t['title']} official audio',
+          '${t['artist']} ${t['title']} official video',
         );
         video = items.firstOrNull?['video'];
       } catch (_) {}
     }
-    if (!mounted) return;
+    if (video == null && online) {
+      try {
+        video = await findYouTubeVideo('${t['artist']}', '${t['title']}');
+      } catch (_) {}
+    }
+    if (video != null) t['ytId'] = video;
+    return video;
+  }
+
+  /// Plays [t] as a full song with YouTube's own player inside the app.
+  /// Returns false when no video was found.
+  Future<bool> playYouTube(Data t, {bool quiet = false}) async {
+    final video = await videoFor(t);
+    if (!mounted) return false;
     if (video == null) {
-      message('No YouTube video found for ${t['title']}.');
-      return;
+      if (!quiet) message('No YouTube video found for ${t['title']}.');
+      return false;
     }
     showYouTube(t, video);
+    return true;
   }
 
   void showYouTube(Data t, String video) {
@@ -127,16 +137,13 @@ extension _YouTubeUi on _HomeState {
                     if (next != null) playHere(next);
                   },
                   onError: (code) {
-                    // 101 and 150: the owner does not allow playback elsewhere.
-                    final link = youtubeWatchUrl(ytVideo ?? '');
+                    // 101 and 150: the owner blocks playback outside YouTube.
+                    // Fall back to the in-app player instead of the browser.
+                    final t = ytTrack;
                     closeYouTube();
-                    message(
-                      code == 101 || code == 150
-                          ? 'This video can only play on YouTube.'
-                          : 'The video could not play here.',
-                    );
-                    if ((code == 101 || code == 150) && link != null) {
-                      open(link);
+                    if (t != null) {
+                      t['ytBlocked'] = true;
+                      playHere(t);
                     }
                   },
                 ),

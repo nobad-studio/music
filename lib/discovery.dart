@@ -488,3 +488,21 @@ Future<List<Data>> appleAlbums(String term, {String cc = 'us'}) async {
   out.sort((a, b) => '${b['released']}'.compareTo('${a['released']}'));
   return out;
 }
+
+/// The YouTube video for a song, found without an API key by reading the
+/// public search page. Prefers the official music video, then official audio.
+Future<String?> findYouTubeVideo(String artist, String title) async {
+  for (final kind in ['official video', 'official audio']) {
+    final html = await fetchText(
+      Uri.https('www.youtube.com', '/results', {
+        'search_query': '$artist $title $kind',
+        'sp': 'EgIQAQ==', // videos only
+      }),
+      headers: {'Accept-Language': 'en-US,en;q=0.8'},
+    );
+    final first = RegExp(r'"videoRenderer":\{"videoId":"([\w-]{11})"')
+        .firstMatch(html);
+    if (first != null) return first[1];
+  }
+  return null;
+}

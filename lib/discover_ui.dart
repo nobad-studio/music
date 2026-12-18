@@ -303,6 +303,17 @@ extension _DiscoverUi on _HomeState {
     }
   }
 
+  /// Songs whose title, artist, album or genre are close in meaning to
+  /// [text], using the on-device model.
+  Future<void> findByMeaning(String text, List<Data> tracks) async {
+    final asked = clean(text);
+    try {
+      final hits = await Brain.instance.search(text, tracks, limit: 24);
+      if (!mounted || clean(search.text) != asked) return;
+      redraw(() => meaningHits = [for (final h in hits) h.$1]);
+    } catch (_) {}
+  }
+
   /// A Spotify token only when you have signed in; never asks.
   Future<String?> spotifyTokenQuiet() async {
     try {
@@ -401,6 +412,25 @@ extension _DiscoverUi on _HomeState {
     final start = list == null
         ? 0
         : max(0, playable.indexWhere((x) => id(x) == id(t)));
+    final pick = playable[start];
+    if (fullSongs &&
+        pick['path'] is! String &&
+        pick['stream'] == null &&
+        pick['ytBlocked'] != true) {
+      // Full song from YouTube; the rest of the list waits in Up next.
+      if (list != null) {
+        s.upcoming
+          ..clear()
+          ..addAll(playable.skip(start + 1));
+      } else {
+        s.upcoming.removeWhere((x) => id(x) == id(pick));
+      }
+      if (await playYouTube(pick, quiet: true)) {
+        if (s.deck?.state.playing == true) s.toggle();
+        redraw(() {});
+        return;
+      }
+    }
     await s.playList(playable, start);
     final now = s.now;
     if (mounted && now != null && id(now) == id(t) && now['path'] is! String) {
