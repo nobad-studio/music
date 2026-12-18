@@ -1,9 +1,9 @@
-# Arova design system
+# NOBAD Music design system
 
 ## Brand
 
-Arova uses the official NOBAD Studio wordmarks and square mark, with warm
-orange accents adapted for contrast in light and dark themes. Arova remains
+NOBAD Music uses the official NOBAD Studio wordmarks and square mark, with warm
+orange accents adapted for contrast in light and dark themes. NOBAD Music is
 the product name. The Android package ID and Windows library identity stay
 unchanged.
 

@@ -25,7 +25,7 @@ const beats = 128;
 final sessions = List<Data>.generate(
   6,
   (i) => {
-    ...song('AURA Sessions', names[i], styles[i]),
+    ...song('NOBAD Sessions', names[i], styles[i]),
     'source': 'synth',
     'art': i,
     'bpm': tempos[i],

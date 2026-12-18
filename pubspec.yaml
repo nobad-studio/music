@@ -1,5 +1,5 @@
-name: crate
-description: "A new Flutter project."
+name: nobad_music
+description: "NOBAD Music: personal music discovery and local playback for Windows and Android. Software with a point of view."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -69,10 +69,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/nobad-mark.png
-    - assets/brand/nevaro-symbol.svg
-    - assets/brand/nevaro-app-icon.svg
-    - assets/brand/nevaro-app-icon.png
-    - assets/brand/nevaro-notification.svg
+    - assets/brand/nobad-logo-light.png
     - assets/stage.png
   shaders:
     - assets/cover_glass.frag

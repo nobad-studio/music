@@ -65,7 +65,9 @@ abstract final class AppPalette {
   static const lightSurface2 = Color(0xffe7eaeb);
   static const lightSurface3 = Color(0xffd9dee0);
 
-  static const darkAccent = Color(0xffffffff);
+  /// The one NOBAD orange shared by every NOBAD product.
+  static const brandOrange = Color(0xffff4d00);
+  static const darkAccent = brandOrange;
   static const lightAccent = Color(0xffa63412);
   static const darkSecondary = Color(0xffb3b3b3);
   static const lightSecondary = Color(0xff5d4a9a);

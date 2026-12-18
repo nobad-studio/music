@@ -1,6 +1,6 @@
-import 'package:crate/agent.dart';
-import 'package:crate/local_playlist_panel.dart';
-import 'package:crate/store.dart';
+import 'package:nobad_music/agent.dart';
+import 'package:nobad_music/local_playlist_panel.dart';
+import 'package:nobad_music/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart';

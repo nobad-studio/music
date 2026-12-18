@@ -36,6 +36,7 @@ import 'spotify_auth.dart';
 import 'playback_links.dart';
 import 'brand.dart';
 import 'music_phone_nav.dart';
+import 'local_playlist_panel.dart';
 
 part 'shell.dart';
 part 'browse.dart';
@@ -50,7 +51,7 @@ void main() {
         final app = snapshot.data;
         return app == null
             ? const MusicStartup()
-            : Crate(app.$2, store: app.$1);
+            : NobadMusicApp(app.$2, store: app.$1);
       },
     ),
   );
@@ -82,10 +83,10 @@ const ink = AppPalette.darkSurface0,
     paper = AppPalette.lightSurface0,
     accent = AppPalette.darkAccent;
 
-class Crate extends StatelessWidget {
+class NobadMusicApp extends StatelessWidget {
   final Agent agent;
   final Store? store;
-  const Crate(this.agent, {super.key, this.store});
+  const NobadMusicApp(this.agent, {super.key, this.store});
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -128,7 +129,9 @@ class _HomeState extends State<Home> {
       message('Saved to ${file.path}');
       return;
     }
-    final path = await getSaveLocation(suggestedName: 'NOBAD-Music-favorites.json');
+    final path = await getSaveLocation(
+      suggestedName: 'NOBAD-Music-favorites.json',
+    );
     if (path != null) await File(path.path).writeAsString(jsonEncode(tracks));
   }
 
@@ -158,7 +161,9 @@ class _HomeState extends State<Home> {
       final dir = await getApplicationDocumentsDirectory();
       file = File('${dir.path}/NOBAD-Music-$leaf.json');
     } else {
-      final selected = await getSaveLocation(suggestedName: 'NOBAD-Music-$leaf.json');
+      final selected = await getSaveLocation(
+        suggestedName: 'NOBAD-Music-$leaf.json',
+      );
       if (selected == null) return;
       file = File(selected.path);
     }
@@ -800,6 +805,9 @@ class _HomeState extends State<Home> {
       }, imported: true);
     }
   });
+  // Apple Music matches for the last typed search, shown on the Search page.
+  final catalogResults = <String, Data>{};
+  String catalogQuery = '', catalogStatus = '';
   bool directSearch = false;
   Future<void> catalogDialog() async {
     final term = await field('Search songs, artists or albums');
@@ -832,6 +840,23 @@ class _HomeState extends State<Home> {
       }
     }
     if (!mounted) return;
+    if (term != null) {
+      // A typed search stays on the Search page next to local matches.
+      setState(() {
+        page = 5;
+        search.text = term.trim();
+        catalogQuery = clean(term);
+        catalogResults
+          ..clear()
+          ..addAll(found);
+        catalogStatus = found.isNotEmpty
+            ? '${found.length} Apple Music matches'
+            : failed > 0
+            ? 'Apple Music is unavailable. Your search is kept; try again.'
+            : 'No Apple Music matches.';
+      });
+      return;
+    }
     if (found.isEmpty) {
       setState(() {
         a.web.clear();
@@ -1229,7 +1254,18 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 600;
     final mix = directSearch ? a.web.values.toList() : a.mix();
-    final list = page == 0
+    final query = clean(search.text);
+    final localTracks = studio.currentState?.songs ?? db?.local() ?? <Data>[];
+    final searchTracks = <String, Data>{
+      ...a.web,
+      for (final t in a.history.values) id(t): t,
+      for (final t in a.votes.values) id(t): t,
+      for (final t in localTracks) id(t): t,
+      if (query == catalogQuery) ...catalogResults,
+    };
+    final list = page == 5
+        ? (query.isEmpty ? <Data>[] : searchTracks.values.toList())
+        : page == 0
         ? mix
         : filter == 2
         ? a.history.values.toList()
@@ -1238,18 +1274,81 @@ class _HomeState extends State<Home> {
               .toList()
               .reversed
               .toList();
-    final query = clean(search.text);
     final visible = list
         .where(
           (t) =>
-              clean("${t['artist']} ${t['title']} ${t['genre']}")
-                  .contains(query),
+              (page == 5 &&
+                  query == catalogQuery &&
+                  catalogResults.containsKey(id(t))) ||
+              clean(
+                "${t['artist']} ${t['title']} ${t['genre']} ${t['album'] ?? ''}",
+              ).contains(query),
         )
         .toList();
     final top = <Widget>[
+      if (page == 5) ...[
+        if (query.isEmpty) ...[
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.search_rounded),
+            title: const Text('Search songs, artists or albums'),
+            subtitle: const Text(
+              'Your files, likes and history match as you type. Press Enter to also search Apple Music.',
+            ),
+          ),
+          section('Browse by mood', const SizedBox.shrink()),
+          Wrap(
+            spacing: AppSpacing.x2,
+            runSpacing: AppSpacing.x2,
+            children: [
+              for (final mood in const [
+                ('Focus', 'ambient focus instrumental'),
+                ('Workout', 'workout dance'),
+                ('Road trip', 'road trip indie rock'),
+                ('Sleep', 'sleep ambient'),
+                ('Throwback', 'throwback classics'),
+                ('Party', 'party dance hits'),
+              ])
+                ActionChip(
+                  label: Text(mood.$1),
+                  onPressed: () => setState(() => search.text = mood.$2),
+                ),
+            ],
+          ),
+        ] else ...[
+          section(
+            'Results',
+            TextButton.icon(
+              onPressed: busy ? null : () => dig(search.text),
+              icon: const Icon(Icons.travel_explore_rounded, size: 17),
+              label: const Text('Search Apple Music'),
+            ),
+          ),
+          if (query == catalogQuery && catalogStatus.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+              child: Text(
+                catalogStatus,
+                style: AppType.caption.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (visible.isEmpty)
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('No matching tracks'),
+              subtitle: Text(
+                'Try another spelling, or press Search Apple Music.',
+              ),
+            ),
+        ],
+      ],
       if (page == 0 && query.isEmpty) ...[
+        if (a.web.isEmpty && mix.isEmpty) browseStart(),
         if (a.web.isEmpty) ...[
-          hero(wide),
+          // With listening history the card offers a personal Smart dig.
+          if (a.plan().isNotEmpty) hero(wide),
           if (studio.currentState?.songs.isNotEmpty == true)
             recordShelf(
               'On this device',
@@ -1261,15 +1360,30 @@ class _HomeState extends State<Home> {
         if (a.web.isNotEmpty || status.isNotEmpty)
           section(
             directSearch ? 'Search results' : 'Made for you',
-            TextButton.icon(
-              onPressed: busy ? null : () => dig(),
-              icon: const Icon(Icons.travel_explore_rounded, size: 17),
-              label: const Text('Smart dig'),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton.icon(
+                  onPressed: busy ? null : () => dig(),
+                  icon: const Icon(Icons.travel_explore_rounded, size: 17),
+                  label: const Text('Smart dig'),
+                ),
+                if (a.web.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear results and go back to Discover',
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () => setState(() {
+                      a.web.clear();
+                      directSearch = false;
+                      status = '';
+                    }),
+                  ),
+              ],
             ),
           ),
         if (status.isNotEmpty) Text(status),
       ],
-      if (page <= 1 && query.isNotEmpty)
+      if (page == 1 && query.isNotEmpty)
         TextButton.icon(
           onPressed: () => dig(search.text),
           icon: const Icon(Icons.travel_explore_rounded),
@@ -1287,22 +1401,58 @@ class _HomeState extends State<Home> {
               .reversed
               .toList(),
         ),
-      if (page == 0 && query.isEmpty && a.web.isNotEmpty)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            icon: const Icon(Icons.arrow_back_rounded),
-            label: const Text('Back to Discover'),
-            onPressed: () => setState(() {
-              a.web.clear();
-              directSearch = false;
-              status = '';
-            }),
-          ),
-        ),
       if (page == 1)
         Wrap(
-          spacing: 8,
+          spacing: AppSpacing.x2,
+          runSpacing: AppSpacing.x1,
+          children: [
+            TextButton.icon(
+              onPressed: () => task(exportList),
+              icon: const Icon(Icons.download),
+              label: const Text('Export likes'),
+            ),
+            TextButton.icon(
+              onPressed: () => task(() async {
+                final q = await field('Find a cached lyric');
+                if (q == null || q.isEmpty || db == null || !mounted) {
+                  return;
+                }
+                final hits = db!.db.select(
+                  "SELECT track_id FROM lyrics WHERE instr(lower(body),lower(?))>0 LIMIT 40",
+                  [q],
+                );
+                await confirm(
+                  'Matching songs',
+                  hits.isEmpty
+                      ? 'No matches'
+                      : hits.map((r) => r['track_id']).join('\n'),
+                  'Done',
+                );
+              }),
+              icon: const Icon(Icons.lyrics),
+              label: const Text('Find by lyric'),
+            ),
+            TextButton.icon(
+              onPressed: busy ? null : () => task(libraryDoctor),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Check local library'),
+            ),
+          ],
+        ),
+      if (page == 1 && db != null)
+        LocalPlaylistPanel(
+          store: db!,
+          localTracks: localTracks,
+          onPlay: (track) => studio.currentState?.play(track),
+          onFind: (track) => dig('${track["artist"]} ${track["title"]}'),
+          onImport: busy ? null : () => task(importPlaylist),
+          onExport: (name) => task(() => exportPlaylist(name)),
+          onChanged: () => setState(() {}),
+        ),
+      if (page == 1) section('Your tracks', const SizedBox.shrink()),
+      if (page == 1)
+        Wrap(
+          spacing: AppSpacing.x2,
           children: [
             for (var i = 0; i < 3; i++)
               ChoiceChip(
@@ -1312,90 +1462,19 @@ class _HomeState extends State<Home> {
               ),
           ],
         ),
-      if (page == 1)
-        ExpansionTile(
-          title: const Text('Library tools'),
-          leading: const Icon(Icons.tune_rounded),
-          children: [
-            Wrap(
-              children: [
-                TextButton.icon(
-                  onPressed: () => task(exportList),
-                  icon: const Icon(Icons.download),
-                  label: const Text('Export likes'),
-                ),
-                TextButton.icon(
-                  onPressed: () => task(() async {
-                    final q = await field('Find a cached lyric');
-                    if (q == null || q.isEmpty || db == null || !mounted) {
-                      return;
-                    }
-                    final hits = db!.db.select(
-                      "SELECT track_id FROM lyrics WHERE instr(lower(body),lower(?))>0 LIMIT 40",
-                      [q],
-                    );
-                    await confirm(
-                      'Matching songs',
-                      hits.isEmpty
-                          ? 'No matches'
-                          : hits.map((r) => r['track_id']).join('\n'),
-                      'Done',
-                    );
-                  }),
-                  icon: const Icon(Icons.lyrics),
-                  label: const Text('Find by lyric'),
-                ),
-              ],
-            ),
-            OutlinedButton.icon(
-              onPressed: busy ? null : () => task(libraryDoctor),
-              icon: const Icon(Icons.fact_check_outlined),
-              label: const Text('Check local library'),
-            ),
-          ],
-        ),
-      if (page == 1 && db != null) ...[
-        OutlinedButton.icon(
-          onPressed: busy ? null : () => task(importPlaylist),
-          icon: const Icon(Icons.playlist_add),
-          label: const Text('Import playlist'),
-        ),
-        for (final name in db!.playlistNames())
-          ExpansionTile(
-            title: Text(name),
-            subtitle: Text('${db!.playlist(name).length} tracks'),
-            children: [
-              TextButton.icon(
-                onPressed: () => task(() => exportPlaylist(name)),
-                icon: const Icon(Icons.download),
-                label: const Text('Export playlist JSON'),
-              ),
-              for (final track in db!.playlist(name))
-                ListTile(
-                  title: Text(track['title']),
-                  subtitle: Text(track['artist']),
-                  onTap: () {
-                    final local = studio.currentState?.songs
-                        .where((t) => id(t) == id(track))
-                        .firstOrNull;
-                    if (local == null) {
-                      dig('${track["artist"]} ${track["title"]}');
-                    } else {
-                      studio.currentState?.play(local);
-                    }
-                  },
-                  trailing: IconButton(
-                    tooltip: 'Remove from playlist',
-                    icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: () => setState(
-                      () => db!.editPlaylist(name, track, add: false),
-                    ),
-                  ),
-                ),
-            ],
+      if (page == 1 && visible.isEmpty)
+        Text(
+          query.isNotEmpty
+              ? 'Nothing in this view matches "${search.text}".'
+              : switch (filter) {
+                  0 => 'No liked songs yet. Tap the heart on any track to keep it here.',
+                  1 => 'No skipped songs. Skips teach your mix what to avoid.',
+                  _ => 'No imported history yet. Use Import history to bring in Spotify or YouTube listening.',
+                },
+          style: AppType.body.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-      ],
-      if (page == 1 && visible.isEmpty) const Text('No tracks in this view.'),
+        ),
       if (page == 2) ...[
         panel(
           'Discovery',
@@ -1494,8 +1573,8 @@ class _HomeState extends State<Home> {
             [],
           ),
       ],
-      if (page == 5) settingsPage(),
-      if (page == 6) connectionsPage(),
+      if (page == 6) settingsPage(),
+      if (page == 7) connectionsPage(),
       if (page == 3) ...[
         panel(
           'Browser history',

@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crate/sessions.dart';
-import 'package:crate/studio.dart';
-import 'package:crate/tags.dart';
+import 'package:nobad_music/sessions.dart';
+import 'package:nobad_music/studio.dart';
+import 'package:nobad_music/tags.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,6 +1,6 @@
-import 'package:crate/agent.dart';
-import 'package:crate/main.dart';
-import 'package:crate/studio.dart';
+import 'package:nobad_music/agent.dart';
+import 'package:nobad_music/main.dart';
+import 'package:nobad_music/studio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,7 +13,7 @@ void main() {
         tester.view.physicalSize = Size(width, 800);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        await tester.pumpWidget(Crate(Agent()));
+        await tester.pumpWidget(NobadMusicApp(Agent()));
         await tester.pumpAndSettle();
 
         final studio = tester.state<StudioState>(
@@ -54,9 +54,12 @@ void main() {
         await tester.tap(find.text('Focus'));
         await tester.pumpAndSettle();
         expect(find.text('ambient focus instrumental'), findsOneWidget);
-        await tester.tap(find.byTooltip('Play queue'));
-        await tester.pumpAndSettle();
-        expect(find.text('Up next fixture'), findsWidgets);
+        if (width >= 600) {
+          // Phones reach the queue from DJ; wider transports have a button.
+          await tester.tap(find.byTooltip('Open queue'));
+          await tester.pumpAndSettle();
+          expect(find.text('Up next fixture'), findsWidgets);
+        }
         expect(identical(studio.now, track), isTrue);
         expect(tester.takeException(), isNull);
       },

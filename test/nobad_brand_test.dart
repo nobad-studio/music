@@ -1,5 +1,5 @@
-import 'package:crate/brand.dart';
-import 'package:crate/design/theme.dart';
+import 'package:nobad_music/brand.dart';
+import 'package:nobad_music/design/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,7 +34,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MusicStartup());
-    expect(find.text('NOBAD Music'), findsOneWidget);
+    expect(find.bySemanticsLabel('NOBAD Music'), findsOneWidget);
     expect(find.text('Opening your library'), findsOneWidget);
     await tester.pumpWidget(const MusicStartup(failed: true));
     expect(find.textContaining('Couldn’t open your library'), findsOneWidget);

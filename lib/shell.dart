@@ -8,6 +8,50 @@ extension _Shell on _HomeState {
     });
   }
 
+  /// Opens the Search page, keeping any text typed so far.
+  void openSearch() {
+    redraw(() => page = 5);
+    searchFocus.requestFocus();
+  }
+
+  /// One compact row of next actions when Home has nothing to show yet.
+  Widget browseStart() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      key: const ValueKey('browse-start'),
+      padding: const EdgeInsets.only(top: AppSpacing.x1, bottom: AppSpacing.x1),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: AppSpacing.x2,
+          children: [
+            FilledButton.icon(
+              onPressed: busy ? null : openSearch,
+              icon: const Icon(Icons.search_rounded, size: 18),
+              label: const Text('Find music'),
+            ),
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () {
+                      go(4);
+                      studio.currentState?.files();
+                    },
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add audio'),
+            ),
+            TextButton.icon(
+              onPressed: busy ? null : importFiles,
+              icon: const Icon(Icons.file_upload_outlined, size: 18),
+              label: const Text('Import history'),
+              style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget section(String title, Widget action) => Padding(
     padding: const EdgeInsets.only(top: 24, bottom: 8),
     child: Row(
@@ -176,8 +220,8 @@ extension _Shell on _HomeState {
   Widget sidebar(bool collapsed) {
     final items = [
       ('Home', Icons.home_outlined, 0),
-      ('Search', Icons.search_rounded, 0),
-      ('Library', Icons.library_music_outlined, 1),
+      ('Search', Icons.search_rounded, 5),
+      ('Your Library', Icons.library_music_outlined, 1),
       ('DJ', Icons.graphic_eq, 4),
       ('Taste & insights', Icons.auto_awesome_outlined, 2),
       ('Sources', Icons.hub_outlined, 3),
@@ -288,17 +332,8 @@ extension _Shell on _HomeState {
                     item(
                       t.$2,
                       t.$1,
-                      () {
-                        if (t.$1 == 'Search') {
-                          if (page != 0) go(0);
-                          searchFocus.requestFocus();
-                        } else {
-                          go(t.$3);
-                        }
-                      },
-                      selected: t.$1 == 'Search'
-                          ? searchFocus.hasFocus || search.text.isNotEmpty
-                          : t.$3 == page,
+                      () => t.$3 == 5 ? openSearch() : go(t.$3),
+                      selected: t.$3 == page,
                     ),
                   if (!collapsed) label('YOUR MUSIC') else const Divider(),
                   item(
@@ -308,9 +343,9 @@ extension _Shell on _HomeState {
                       filter = 0;
                       go(1);
                     },
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.favorite_rounded,
-                      color: Color(0xffff8051),
+                      color: Theme.of(context).colorScheme.primary,
                       size: 19,
                     ),
                   ),
@@ -334,14 +369,14 @@ extension _Shell on _HomeState {
                   item(
                     Icons.settings_outlined,
                     'Settings',
-                    () => go(5),
-                    selected: page == 5,
+                    () => go(6),
+                    selected: page == 6,
                   ),
                   item(
                     Icons.hub_outlined,
                     'Connections',
-                    () => go(6),
-                    selected: page == 6,
+                    () => go(7),
+                    selected: page == 7,
                   ),
                   item(
                     Icons.widgets_outlined,
@@ -365,12 +400,13 @@ extension _Shell on _HomeState {
     final tabletHeader = MediaQuery.sizeOf(context).width < 900;
     final title = switch (page) {
       0 => 'Home',
-      1 => 'Library',
+      1 => 'Your Library',
       2 => 'Taste & insights',
       3 => 'Sources',
       4 => 'DJ',
-      5 => 'Settings',
-      6 => 'Connections',
+      5 => 'Search',
+      6 => 'Settings',
+      7 => 'Connections',
       _ => 'Home',
     };
     return SizedBox(
@@ -385,7 +421,7 @@ extension _Shell on _HomeState {
             ],
             if (!tabletHeader)
               Expanded(child: Text(title, style: AppType.title)),
-            if (page <= 1)
+            if (page <= 1 || page == 5)
               Flexible(
                 flex: tabletHeader ? 1 : 2,
                 fit: FlexFit.tight,
@@ -400,16 +436,22 @@ extension _Shell on _HomeState {
                     ),
                   ),
                   child: TextField(
+                    key: const ValueKey('music-search-field'),
                     controller: search,
                     focusNode: searchFocus,
-                    onChanged: (_) => redraw(() {}),
+                    onChanged: (_) => redraw(() {
+                      // Typing on Home is a search; Library keeps filtering.
+                      if (page == 0 && search.text.isNotEmpty) page = 5;
+                    }),
                     onSubmitted: (q) {
                       if (q.trim().isNotEmpty) dig(q);
                     },
                     style: AppType.body,
                     decoration: InputDecoration(
                       border: InputBorder.none,
-                      hintText: tabletHeader
+                      hintText: page == 1
+                          ? 'Filter your library'
+                          : tabletHeader
                           ? 'Search music'
                           : 'Search library and catalog',
                       hintStyle: TextStyle(
@@ -450,10 +492,10 @@ extension _Shell on _HomeState {
               PopupMenuButton<String>(
                 tooltip: 'More',
                 onSelected: (action) {
-                  if (action == 'connections') go(6);
+                  if (action == 'connections') go(7);
                   if (action == 'taste') go(2);
                   if (action == 'sources') go(3);
-                  if (action == 'settings') go(5);
+                  if (action == 'settings') go(6);
                   if (action == 'components') {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -495,7 +537,7 @@ extension _Shell on _HomeState {
         ListView.builder(
           key: ValueKey(page),
           padding: const EdgeInsets.only(bottom: 105),
-          itemCount: top.length + (page <= 1 ? visible.length : 0),
+          itemCount: top.length + (page <= 1 || page == 5 ? visible.length : 0),
           itemBuilder: (_, i) =>
               i < top.length ? top[i] : track(visible[i - top.length], wide),
         ),
@@ -510,8 +552,8 @@ extension _Shell on _HomeState {
             studio.currentState?.skip(),
         const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious): () =>
             studio.currentState?.previous(),
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-            searchFocus.requestFocus(),
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            openSearch,
         const SingleActivator(LogicalKeyboardKey.space, control: true): () =>
             studio.currentState?.toggle(),
         const SingleActivator(
@@ -541,39 +583,50 @@ extension _Shell on _HomeState {
               ),
               SafeArea(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    wide ? 24 : 12,
-                    wide ? 8 : 4,
-                    wide ? 24 : 12,
-                    0,
-                  ),
+                  padding: EdgeInsets.only(top: wide ? 8 : 4),
                   child: Column(
                     children: [
                       Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (wide) ...[
-                              sidebar(compact),
-                              const SizedBox(width: 20),
-                            ],
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  header(wide),
-                                  if (busy)
-                                    const LinearProgressIndicator(minHeight: 2),
-                                  Expanded(child: content),
-                                ],
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: wide ? 24 : 12,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (wide) ...[
+                                sidebar(compact),
+                                const SizedBox(width: 20),
+                              ],
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    header(wide),
+                                    if (busy)
+                                      const LinearProgressIndicator(
+                                        minHeight: 2,
+                                      ),
+                                    Expanded(child: content),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                      if (page != 4) mini(wide),
+                      if (wide || page != 4)
+                        // The transport spans the window, per the design spec.
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: wide ? 8 : 12,
+                          ),
+                          child: mini(wide),
+                        ),
                       if (!wide)
                         Padding(
                           padding: EdgeInsets.only(
+                            left: 12,
+                            right: 12,
                             top: 4,
                             bottom: MediaQuery.paddingOf(context).bottom > 0
                                 ? 0
@@ -587,10 +640,7 @@ extension _Shell on _HomeState {
                               return MusicPhoneNav(
                                 selectedPage: page,
                                 onSelect: go,
-                                searchSelected:
-                                    searchFocus.hasFocus ||
-                                    search.text.isNotEmpty,
-                                onSearch: searchFocus.requestFocus,
+                                onSearch: openSearch,
                                 trackAccent: index >= 0 && index < tints.length
                                     ? tints[index]
                                     : null,

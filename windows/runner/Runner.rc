@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
+            VALUE "CompanyName", "NOBAD" "\0"
             VALUE "FileDescription", "NOBAD Music" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "crate" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "Nevaro.exe" "\0"
-            VALUE "ProductName", "Nevaro" "\0"
+            VALUE "InternalName", "nobad_music" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 NOBAD. All rights reserved." "\0"
+            VALUE "OriginalFilename", "NOBAD Music.exe" "\0"
+            VALUE "ProductName", "NOBAD Music" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

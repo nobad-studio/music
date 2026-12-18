@@ -69,8 +69,31 @@ class MusicStartup extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const BrandMark(width: 188),
-                const SizedBox(height: AppSpacing.x4),
+                // Studio wordmark plus product name, read as one label.
+                Semantics(
+                  label: musicName,
+                  image: true,
+                  excludeSemantics: true,
+                  child: Column(
+                    children: [
+                      Image.asset(
+                        'assets/brand/nobad-logo-light.png',
+                        width: 200,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
+                      ),
+                      const SizedBox(height: AppSpacing.x2),
+                      Text(
+                        'MUSIC',
+                        style: AppType.overline.copyWith(
+                          color: AppPalette.brandOrange,
+                          letterSpacing: 4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.x6),
                 Builder(
                   builder: (context) => Semantics(
                     liveRegion: true,

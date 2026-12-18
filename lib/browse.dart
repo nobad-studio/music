@@ -235,7 +235,58 @@ extension _Browse on _HomeState {
     builder: (context, _, child) {
       final state = studio.currentState;
       final track = state?.now;
-      if (track == null || state == null) return const SizedBox.shrink();
+      if (track == null || state == null) {
+        // Wide layouts keep the transport in place so it never jumps in.
+        if (!wide) return const SizedBox.shrink();
+        return Padding(
+          key: const ValueKey('desktop-transport'),
+          padding: const EdgeInsets.only(top: AppSpacing.x2),
+          child: Glass(
+            radius: AppRadius.card,
+            opacity: .62,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              onTap: () => go(4),
+              child: SizedBox(
+                height: 40,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.music_note_rounded,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.x2),
+                    Text('Nothing playing', style: AppType.bodyStrong),
+                    const SizedBox(width: AppSpacing.x2),
+                    Flexible(
+                      child: Text(
+                        'Open DJ to add audio or pick a track',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.caption.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      final liked = a.votes[id(track)]?['like'] == true;
+      final likeButton = IconButton(
+        tooltip: liked ? 'Unlike song' : 'Like song',
+        onPressed: state.favorite,
+        isSelected: liked,
+        icon: const Icon(Icons.favorite_border_rounded),
+        selectedIcon: Icon(
+          Icons.favorite_rounded,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      );
       final progress = state.duration > 0
           ? (state.position / state.duration).clamp(0.0, 1.0)
           : 0.0;
@@ -243,6 +294,7 @@ extension _Browse on _HomeState {
       final desktop = MediaQuery.sizeOf(context).width >= 1100;
       final artworkSize = desktop ? 56.0 : 40.0;
       return Padding(
+        key: wide ? const ValueKey('desktop-transport') : null,
         padding: const EdgeInsets.only(top: AppSpacing.x2),
         child: Glass(
           radius: AppRadius.card,
@@ -295,11 +347,7 @@ extension _Browse on _HomeState {
                                 ),
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Like song',
-                              onPressed: state.favorite,
-                              icon: const Icon(Icons.favorite_border_rounded),
-                            ),
+                            likeButton,
                           ],
                         ),
                       ),
@@ -376,47 +424,76 @@ extension _Browse on _HomeState {
                     ],
                   ),
                 )
-              : Row(
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox.square(
-                      dimension: artworkSize,
-                      child: TrackArtwork(track, radius: AppRadius.artwork),
-                    ),
-                    const SizedBox(width: AppSpacing.x2),
-                    Expanded(
-                      child: InkWell(
-                        onTap: state.openPlayer,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              track['title'],
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.bodyStrong,
-                            ),
-                            Text(
-                              track['artist'],
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.caption.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                    Row(
+                      children: [
+                        SizedBox.square(
+                          dimension: artworkSize,
+                          child: TrackArtwork(track, radius: AppRadius.artwork),
                         ),
-                      ),
+                        const SizedBox(width: AppSpacing.x2),
+                        Expanded(
+                          child: InkWell(
+                            onTap: state.openPlayer,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  track['title'],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodyStrong,
+                                ),
+                                Text(
+                                  track['artist'],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.caption.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        likeButton,
+                        IconButton(
+                          tooltip: playing ? 'Pause' : 'Play',
+                          onPressed: state.toggle,
+                          icon: Icon(
+                            playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Next',
+                          onPressed: state.skip,
+                          icon: const Icon(Icons.skip_next_rounded),
+                        ),
+                        if (wide)
+                          IconButton(
+                            tooltip: 'Open queue',
+                            onPressed: () {
+                              state.showQueue();
+                              go(4);
+                            },
+                            icon: const Icon(Icons.queue_music_rounded),
+                          ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: playing ? 'Pause' : 'Play',
-                      onPressed: state.toggle,
-                      icon: Icon(
-                        playing
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(1),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 2,
+                        semanticsLabel: 'Playback progress',
                       ),
                     ),
                   ],

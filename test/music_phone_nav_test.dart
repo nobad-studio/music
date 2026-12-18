@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:crate/music_phone_nav.dart';
+import 'package:nobad_music/music_phone_nav.dart';
 
 Future<void> mount(
   WidgetTester t, {
@@ -52,7 +52,7 @@ void main() {
   ) async {
     await mount(t, scale: 2, onSelect: (_) {});
     expect(t.takeException(), isNull);
-    for (final id in ['0', 'search', '1', '4']) {
+    for (final id in ['0', '5', '1', '4']) {
       expect(t.getSize(page(id)).width, greaterThanOrEqualTo(44));
       expect(t.getSize(page(id)).height, greaterThanOrEqualTo(44));
     }

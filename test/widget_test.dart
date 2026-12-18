@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:crate/main.dart';
-import 'package:crate/agent.dart';
+import 'package:nobad_music/main.dart';
+import 'package:nobad_music/agent.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,11 +51,11 @@ void main() {
     tester,
   ) async {
     final agent = Agent();
-    await tester.pumpWidget(Crate(agent));
+    await tester.pumpWidget(NobadMusicApp(agent));
     await tester.pumpAndSettle();
     expect(agent.mix(), isEmpty);
-    expect(find.text('Search catalog'), findsOneWidget);
-    expect(find.text('AURA Sessions'), findsNothing);
+    expect(find.text('Find music'), findsOneWidget);
+    expect(find.text('NOBAD Sessions'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('nav-DJ')));
     await tester.pumpAndSettle();
     expect(find.text('Your player'), findsOneWidget);
@@ -70,7 +70,7 @@ void main() {
       final a = Agent();
       final track = song('Fixture Artist', 'Fixture Track');
       a.web[id(track)] = track;
-      await tester.pumpWidget(Crate(a));
+      await tester.pumpWidget(NobadMusicApp(a));
       expect(find.text('Made for you'), findsOneWidget);
       await tester.pumpAndSettle();
       final like = find.byTooltip('Like').first;
@@ -83,20 +83,20 @@ void main() {
         (2, 'Taste & insights'),
         (3, 'Sources'),
         (4, 'DJ'),
-        (5, 'Settings'),
-        (6, 'Connections'),
-        (1, 'Library'),
+        (6, 'Settings'),
+        (7, 'Connections'),
+        (1, 'Your Library'),
       ]) {
         if (width >= 600) {
           await tester.tap(find.byKey(ValueKey('nav-$label')));
-        } else if (page == 2 || page == 3 || page >= 5) {
+        } else if (page == 2 || page == 3 || page >= 6) {
           await tester.tap(find.byTooltip('More'));
           await tester.pumpAndSettle();
           await tester.tap(
             find.text(switch (page) {
               2 => 'Taste & insights',
               3 => 'Sources',
-              5 => 'Settings',
+              6 => 'Settings',
               _ => 'Connections',
             }).last,
           );

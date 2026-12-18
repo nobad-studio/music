@@ -533,8 +533,34 @@ class StudioState extends State<Studio> {
   Store? get store => widget.store;
   int section = 0;
   final ballots = <String, String>{};
+  final _upNextKey = GlobalKey();
+  final _deckKey = GlobalKey();
+  final _narrowScroll = ScrollController();
+
+  /// Switches to the queue and scrolls "Up next" into view.
   void showQueue() {
     setState(() => section = 0);
+    void reveal() {
+      final target = _upNextKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target, alignment: .05);
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_upNextKey.currentContext == null && _narrowScroll.hasClients) {
+        // The lazy single-column list has not built the queue yet:
+        // jump past the player first, then align the heading.
+        final deck = _deckKey.currentContext?.size?.height ?? 0;
+        _narrowScroll.jumpTo(min(deck, _narrowScroll.position.maxScrollExtent));
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) reveal();
+        });
+      } else {
+        reveal();
+      }
+    });
   }
 
   List<Data> sortedQueue = [];
@@ -672,6 +698,7 @@ class StudioState extends State<Studio> {
 
   @override
   void dispose() {
+    _narrowScroll.dispose();
     media.setMethodCallHandler(null);
     final background = AndroidAudio.instance;
     if (background != null) {
@@ -1429,7 +1456,11 @@ class StudioState extends State<Studio> {
       ),
       const SizedBox(height: 14),
       if (section == 0) ...[
-        Text('Up next', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          'Up next',
+          key: _upNextKey,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 10),
         if (q.isEmpty) const Text('Choose another track or add more files.'),
         for (final t in q)
@@ -1573,9 +1604,10 @@ class StudioState extends State<Studio> {
     return LayoutBuilder(
       builder: (_, box) {
         final wide = box.maxWidth >= 725;
-        final main = NowDeck(this, widget.collapse, full: true);
+        final main = NowDeck(this, widget.collapse, full: true, key: _deckKey);
         if (!wide) {
           return ListView(
+            controller: _narrowScroll,
             padding: const EdgeInsets.only(bottom: 24),
             children: [main, const SizedBox(height: 18), ...controls],
           );
@@ -1587,13 +1619,15 @@ class StudioState extends State<Studio> {
             const SizedBox(width: 16),
             Expanded(
               flex: 11,
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.x4),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
+              // Material (not a coloured box) so list rows keep their ripple.
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                clipBehavior: Clip.antiAlias,
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.x4),
+                  children: controls,
                 ),
-                child: ListView(children: controls),
               ),
             ),
           ],

@@ -17,6 +17,7 @@ const tints = [
   Color(0xff9189bb),
   Color(0xff72a69b),
 ];
+
 enum AppMaterialMode { glass, tinted, solid }
 
 final appMaterialMode = ValueNotifier(AppMaterialMode.glass);
@@ -97,16 +98,12 @@ class _GlassPerformanceState extends State<GlassPerformance> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      ValueListenableBuilder<AppMaterialMode>(
-        valueListenable: appMaterialMode,
-        child: widget.child,
-        builder: (context, mode, child) => FrostedMode(
-          _frosted,
-          mode: mode,
-          child: child!,
-        ),
-      );
+  Widget build(BuildContext context) => ValueListenableBuilder<AppMaterialMode>(
+    valueListenable: appMaterialMode,
+    child: widget.child,
+    builder: (context, mode, child) =>
+        FrostedMode(_frosted, mode: mode, child: child!),
+  );
 }
 
 class Glass extends StatelessWidget {

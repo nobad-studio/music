@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crate/agent.dart';
-import 'package:crate/library_sync.dart';
-import 'package:crate/playback_links.dart';
-import 'package:crate/store.dart';
-import 'package:crate/tools.dart';
+import 'package:nobad_music/agent.dart';
+import 'package:nobad_music/library_sync.dart';
+import 'package:nobad_music/playback_links.dart';
+import 'package:nobad_music/store.dart';
+import 'package:nobad_music/tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 

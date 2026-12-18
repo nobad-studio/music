@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'design/tokens.dart';
 
-/// Phone navigation for the existing page IDs, with search as a focused action.
+/// Phone navigation for the main page IDs; Search also focuses its field.
 class MusicPhoneNav extends StatelessWidget {
   const MusicPhoneNav({
     super.key,
@@ -14,7 +14,6 @@ class MusicPhoneNav extends StatelessWidget {
     this.trackAccent,
     this.frostedOnly = false,
     this.offline = false,
-    this.searchSelected = false,
     this.onSearch,
   });
 
@@ -23,7 +22,6 @@ class MusicPhoneNav extends StatelessWidget {
   final Color? trackAccent;
   final bool frostedOnly;
   final bool offline;
-  final bool searchSelected;
   final VoidCallback? onSearch;
 
   static const _items = [
@@ -35,8 +33,8 @@ class MusicPhoneNav extends StatelessWidget {
       active: Icons.home_rounded,
     ),
     (
-      key: 'search',
-      page: -1,
+      key: '5',
+      page: 5,
       label: 'Search',
       icon: Icons.search_rounded,
       active: Icons.search_rounded,
@@ -136,9 +134,7 @@ class MusicPhoneNav extends StatelessWidget {
                             Builder(
                               builder: (context) {
                                 final item = _items[i];
-                                final selected = item.page == -1
-                                    ? searchSelected
-                                    : selectedPage == item.page;
+                                final selected = selectedPage == item.page;
                                 return SizedBox(
                                   width:
                                       tapWidth +
@@ -205,9 +201,8 @@ class MusicPhoneNav extends StatelessWidget {
     bool selected,
   ) {
     void activate() {
-      if (item.page == -1) {
-        onSearch?.call();
-        if (onSearch == null) onSelect(0);
+      if (item.page == 5 && onSearch != null) {
+        onSearch!();
       } else if (!selected) {
         onSelect(item.page);
       }

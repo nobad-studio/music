@@ -66,7 +66,7 @@ Future<String> fetchText(Data t, int seconds) async {
       'track_name': t['title'],
       'duration': '$seconds',
     }),
-    headers: {'User-Agent': 'AURA personal music player/1.0'},
+    headers: {'User-Agent': 'NOBAD Music/1.0 (personal music player)'},
   );
   if (clean(r['artistName']) != clean(t['artist']) ||
       clean(r['trackName']) != clean(t['title']) ||

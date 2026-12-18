@@ -33,7 +33,7 @@ class MusicBrainz {
         'limit': '8',
         'query': query,
       }),
-      headers: {'User-Agent': 'AURA/1.0 personal desktop music library'},
+      headers: {'User-Agent': 'NOBAD Music/1.0 (personal music library)'},
     );
     return decodeRecordings(response);
   }
@@ -53,7 +53,7 @@ class MusicBrainz {
         'fmt': 'json',
         'inc': 'artist-rels+recording-rels+label-rels',
       }),
-      headers: {'User-Agent': 'AURA/1.0 personal desktop music library'},
+      headers: {'User-Agent': 'NOBAD Music/1.0 (personal music library)'},
     );
     return [
       for (final row in (response['relations'] as List? ?? []).whereType<Map>())
