@@ -123,7 +123,11 @@ void _worker(List<Object> args) {
     final options = OrtSessionOptions()
       ..setIntraOpNumThreads(max(1, min(4, Platform.numberOfProcessors ~/ 2)))
       ..setSessionGraphOptimizationLevel(GraphOptimizationLevel.ortEnableAll);
-    final session = OrtSession.fromFile(File(args[1] as String), options);
+    // From bytes: on Windows the runtime misreads non-ASCII-safe file paths.
+    final session = OrtSession.fromBuffer(
+      File(args[1] as String).readAsBytesSync(),
+      options,
+    );
     final tok = WordPiece(args[2] as String);
     final inbox = ReceivePort();
     reply.send(inbox.sendPort);

@@ -591,7 +591,7 @@ extension _Shell on _HomeState {
                           ),
                         ),
                 ),
-                if (ytVideo != null)
+                if (ytVideo != null && !showNow)
                   Positioned(
                     right: 20,
                     bottom: wide ? 112 : 150,

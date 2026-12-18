@@ -430,6 +430,9 @@ extension _DiscoverUi on _HomeState {
         redraw(() {});
         return;
       }
+      message(
+        'No YouTube video found for ${pick['title']}. Playing a preview.',
+      );
     }
     await s.playList(playable, start);
     final now = s.now;

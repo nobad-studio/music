@@ -159,6 +159,8 @@ class _HomeState extends State<Home> {
   Data? ytTrack;
   String? ytVideo;
   final ytKey = GlobalKey<YouTubeBoxState>();
+  // YouTube position, length (seconds) and playing (1/0) for the player bar.
+  final ytClock = ValueNotifier<List<num>>(const [0, 0, 0]);
   String discoverGenre = 'pop';
   final artistCache = <String, Future<Data>>{};
   late bool sidebarRail = db?.get('sidebarRail') == 'true';
@@ -665,6 +667,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     playback.dispose();
+    ytClock.dispose();
     maintenance?.cancel();
     liveTimer?.cancel();
     meaningTimer?.cancel();
@@ -873,7 +876,7 @@ class _HomeState extends State<Home> {
       final found = <String, Data>{};
       var failed = false;
       try {
-        for (final t in await discover(q)) {
+        for (final t in rankSongs(q, await discover(q))) {
           found[id(t)] = t;
         }
       } catch (_) {
@@ -918,7 +921,7 @@ class _HomeState extends State<Home> {
     int failed = 0;
     for (final q in plan) {
       try {
-        for (final t in await discover(q)) {
+        for (final t in rankSongs(q, await discover(q))) {
           found[id(t)] = t;
         }
       } catch (_) {
@@ -1210,15 +1213,27 @@ class _HomeState extends State<Home> {
                       color: isNow ? AppPalette.brandOrange : null,
                     ),
                   ),
-                  Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 12,
-                      height: 16 / 12,
-                    ),
+                  Row(
+                    children: [
+                      if (previewOnly(t)) ...[
+                        const PreviewBadge(),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                            fontSize: 12,
+                            height: 16 / 12,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1304,7 +1319,7 @@ class _HomeState extends State<Home> {
                     spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
                         Uri.https('open.spotify.com', '/search/$q'),
                   );
-                } else if (s == 'Play video here') {
+                } else if (s == 'Play with YouTube') {
                   playYouTube(t);
                 } else if (s == 'Open in YouTube') {
                   final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
@@ -1317,7 +1332,7 @@ class _HomeState extends State<Home> {
               },
               itemBuilder: (_) => [
                 for (final s in [
-                  if (YouTubeBox.supported) 'Play video here',
+                  if (YouTubeBox.supported) 'Play with YouTube',
                   'Open in Spotify',
                   'Open in YouTube',
                   if (catalogLink != null) 'Open in Apple Music',

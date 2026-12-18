@@ -1188,7 +1188,97 @@ extension _Islands on _HomeState {
       final t = s?.selection;
       final scheme = Theme.of(context).colorScheme;
       Widget body;
-      if (s == null || t == null) {
+      if (ytTrack != null && ytVideo != null) {
+        final y = ytTrack!;
+        final next = s?.upcoming ?? const <Data>[];
+        body = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 8),
+            ytPlayer(),
+            const SizedBox(height: 14),
+            Text(
+              '${y['title']}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.title.copyWith(fontWeight: FontWeight.w800),
+            ),
+            Text(
+              '${y['artist'] ?? ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.body.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(
+                  Icons.smart_display_rounded,
+                  size: 16,
+                  color: Color(0xffff3d3d),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Full song · YouTube',
+                  style: AppType.caption.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    final link = youtubeWatchUrl(ytVideo ?? '');
+                    if (link != null) open(link);
+                  },
+                  child: const Text('Open on YouTube'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('Up next', style: AppType.bodyStrong),
+            Expanded(
+              child: next.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Nothing queued.',
+                        style: AppType.caption.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.only(top: 6),
+                      children: [
+                        for (final n in next.take(30))
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: SizedBox.square(
+                              dimension: 36,
+                              child: TrackArtwork(n, radius: 6),
+                            ),
+                            title: Text(
+                              '${n['title']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              '${n['artist']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () {
+                              s?.upcoming.remove(n);
+                              playHere(n);
+                            },
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        );
+      } else if (s == null || t == null) {
         body = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1498,11 +1588,12 @@ extension _Islands on _HomeState {
 
   // ───────────────────────── Player dock ─────────────────────────
 
-  Widget dock() => ValueListenableBuilder<int>(
-    valueListenable: playback,
-    builder: (context, _, _) {
+  Widget dock() => ListenableBuilder(
+    listenable: Listenable.merge([playback, ytClock]),
+    builder: (context, _) {
       final s = studio.currentState;
-      final t = s?.now;
+      final yt = ytTrack != null && ytVideo != null;
+      final t = yt ? ytTrack : s?.now;
       final width = MediaQuery.sizeOf(context).width;
       final roomy = width >= 900;
       final scheme = Theme.of(context).colorScheme;
@@ -1558,13 +1649,18 @@ extension _Islands on _HomeState {
           ),
         );
       }
-      final playing = _playing;
-      final total = s.duration > 0
+      final clock = ytClock.value;
+      final playing = yt ? ytPlaying : _playing;
+      final position = yt ? (clock[0] * 1000).toInt() : s.position;
+      final total = yt
+          ? (clock[1] * 1000).toInt()
+          : s.duration > 0
           ? s.duration
           : ((t['seconds'] ?? 0) * 1000).toInt();
       final progress = total > 0
-          ? (s.position / total).clamp(0.0, 1.0).toDouble()
+          ? (position / total).clamp(0.0, 1.0).toDouble()
           : 0.0;
+      final preview = !yt && previewOnly(t);
       final identity = Row(
         children: [
           GestureDetector(
@@ -1605,7 +1701,11 @@ extension _Islands on _HomeState {
               ),
             ),
           ),
-          _LikeButton(liked: _liked(t), onPressed: s.favorite, size: 20),
+          _LikeButton(
+            liked: _liked(t),
+            onPressed: yt ? () => rate(t, !_liked(t)) : s.favorite,
+            size: 20,
+          ),
         ],
       );
       final transport = Column(
@@ -1628,20 +1728,20 @@ extension _Islands on _HomeState {
                 ),
               IconButton(
                 tooltip: 'Previous',
-                onPressed: s.previous,
+                onPressed: yt ? () => ytKey.currentState?.seek(0) : s.previous,
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: _PlayDisc(
                   playing: playing,
-                  onPressed: s.toggle,
+                  onPressed: yt ? ytToggle : s.toggle,
                   size: 40,
                 ),
               ),
               IconButton(
                 tooltip: 'Next',
-                onPressed: s.skip,
+                onPressed: yt ? ytNext : s.skip,
                 icon: const Icon(Icons.skip_next_rounded),
               ),
               if (roomy)
@@ -1663,7 +1763,7 @@ extension _Islands on _HomeState {
             child: Row(
               children: [
                 Text(
-                  _clock(s.position),
+                  _clock(position),
                   style: AppType.numeric.copyWith(
                     fontSize: 11,
                     color: scheme.onSurfaceVariant,
@@ -1688,8 +1788,8 @@ extension _Islands on _HomeState {
                     child: Slider(
                       value: progress,
                       semanticFormatterCallback: (_) =>
-                          '${_clock(s.position)} of ${_clock(total)}',
-                      onChanged: s.seekFraction,
+                          '${_clock(position)} of ${_clock(total)}',
+                      onChanged: yt ? ytSeekFraction : s.seekFraction,
                     ),
                   ),
                 ),
@@ -1708,6 +1808,19 @@ extension _Islands on _HomeState {
       final tools = Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          if (preview) ...[
+            const PreviewBadge(),
+            if (YouTubeBox.supported && t['ytBlocked'] != true)
+              IconButton(
+                tooltip: 'Play the full song with YouTube',
+                onPressed: () => playYouTube(t),
+                icon: const Icon(
+                  Icons.smart_display_rounded,
+                  size: 20,
+                  color: Color(0xffff3d3d),
+                ),
+              ),
+          ],
           IconButton(
             tooltip: 'Open lyrics',
             onPressed: () => showNowTab(1),

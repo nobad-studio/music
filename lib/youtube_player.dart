@@ -66,7 +66,9 @@ class YouTubeBox extends StatefulWidget {
   final VoidCallback onEnded;
   final void Function(int code) onError;
   final void Function(double position, double duration)? onTime;
+  final void Function(bool playing)? onPlaying;
   const YouTubeBox({
+    this.onPlaying,
     required this.videoId,
     required this.onEnded,
     required this.onError,
@@ -109,7 +111,12 @@ class YouTubeBoxState extends State<YouTubeBox> {
     if (m is! Map) return;
     switch (m['t']) {
       case 'state' when m['s'] == 0:
+        widget.onPlaying?.call(false);
         widget.onEnded();
+      case 'state' when m['s'] == 1:
+        widget.onPlaying?.call(true);
+      case 'state' when m['s'] == 2:
+        widget.onPlaying?.call(false);
       case 'error':
         widget.onError((m['c'] as num?)?.toInt() ?? -1);
       case 'time':
@@ -132,6 +139,9 @@ class YouTubeBoxState extends State<YouTubeBox> {
       controller.executeScript('player&&player.pauseVideo()');
   Future<void> resume() =>
       controller.executeScript('player&&player.playVideo()');
+  Future<void> seek(double seconds) => controller.executeScript(
+    'player&&player.seekTo(${seconds.toStringAsFixed(1)},true)',
+  );
 
   @override
   void dispose() {

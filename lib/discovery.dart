@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'agent.dart';
 
@@ -489,9 +490,10 @@ Future<List<Data>> appleAlbums(String term, {String cc = 'us'}) async {
   return out;
 }
 
-/// The YouTube video for a song, found without an API key by reading the
-/// public search page. Prefers the official music video, then official audio.
-Future<String?> findYouTubeVideo(String artist, String title) async {
+/// YouTube videos for a song, found without an API key by reading the
+/// public search page: the official video first, then official audio.
+Future<List<String>> findYouTubeVideos(String artist, String title) async {
+  final ids = <String>[];
   for (final kind in ['official video', 'official audio']) {
     final html = await fetchText(
       Uri.https('www.youtube.com', '/results', {
@@ -500,9 +502,68 @@ Future<String?> findYouTubeVideo(String artist, String title) async {
       }),
       headers: {'Accept-Language': 'en-US,en;q=0.8'},
     );
-    final first = RegExp(r'"videoRenderer":\{"videoId":"([\w-]{11})"')
-        .firstMatch(html);
-    if (first != null) return first[1];
+    for (final m in RegExp(
+      r'"videoRenderer":\{"videoId":"([\w-]{11})"',
+    ).allMatches(html).take(4)) {
+      if (!ids.contains(m[1])) ids.add(m[1]!);
+    }
   }
-  return null;
+  return ids;
+}
+
+/// False when the owner turned off playing the video on other sites.
+Future<bool> youTubeEmbeddable(String video) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+  try {
+    final req = await client.getUrl(
+      Uri.https('www.youtube.com', '/oembed', {
+        'url': 'https://www.youtube.com/watch?v=$video',
+        'format': 'json',
+      }),
+    );
+    final res = await req.close().timeout(const Duration(seconds: 8));
+    await res.drain<void>();
+    return res.statusCode == 200;
+  } catch (_) {
+    return true; // Unknown: let the player try.
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// Orders catalog songs the way people mean a search: the original song
+/// whose title and artist match the words first; remixes, live takes,
+/// covers, karaoke and kids versions after.
+List<Data> rankSongs(String query, List<Data> songs) {
+  final words = clean(query).split(' ').where((w) => w.isNotEmpty).toSet();
+  const alt =
+      r'remix|live|cover|karaoke|instrumental|acoustic|version|sped up|slowed|kidz|kids|tribute|8d|edit|mix\b|reprise|demo';
+  final altRe = RegExp(alt);
+  double score(Data t, int at) {
+    final title = clean('${t['title']}');
+    final base = clean(
+      '${t['title']}'.replaceAll(RegExp(r'[(\[].*?[)\]]'), ''),
+    );
+    final artist = clean('${t['artist']}');
+    var s = -at * .05; // keep the catalog's own order as a tie-break
+    final titleWords = base.split(' ').toSet();
+    final hit = titleWords.where(words.contains).length;
+    s += hit / max(1, titleWords.length) * 3;
+    if (words.isNotEmpty && base.isNotEmpty && clean(query).contains(base)) {
+      s += 2;
+    }
+    s += artist.split(' ').where(words.contains).length * .8;
+    final asked = altRe.hasMatch(clean(query));
+    if (!asked && altRe.hasMatch('$title $artist')) s -= 3;
+    if (asked) {
+      for (final m in altRe.allMatches(clean(query))) {
+        if (title.contains(m[0]!)) s += 2;
+      }
+    }
+    return s;
+  }
+
+  final scored = [for (final (i, t) in songs.indexed) (t, score(t, i))]
+    ..sort((a, b) => b.$2.compareTo(a.$2));
+  return [for (final e in scored) e.$1];
 }

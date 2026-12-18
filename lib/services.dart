@@ -52,6 +52,8 @@ Future<List<Data>> videos(String key, String term) async {
       'part': 'snippet',
       'type': 'video',
       'videoCategoryId': '10',
+      'videoEmbeddable': 'true',
+      'maxResults': '8',
       'q': term,
     }),
     headers: {'X-Goog-Api-Key': key},

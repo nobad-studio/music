@@ -651,3 +651,29 @@ class _AuraState extends State<Aura> {
     );
   }
 }
+
+/// A small pill marking a song that plays only as a 30-second preview.
+class PreviewBadge extends StatelessWidget {
+  const PreviewBadge({super.key});
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Plays a 30-second preview',
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.white.withValues(alpha: .28)),
+        color: Colors.white.withValues(alpha: .08),
+      ),
+      child: const Text(
+        'Preview',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: .2,
+          height: 1.3,
+        ),
+      ),
+    ),
+  );
+}
