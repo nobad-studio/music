@@ -548,8 +548,13 @@ class StudioState extends State<Studio> {
 
   int get active =>
       lines.lastIndexWhere((l) => l.ms >= 0 && l.ms <= position + offset);
+
+  /// Shows a notice in the app (set by the shell) as well as on this page.
+  void Function(String)? onNotice;
+
   void tell(String s) {
     if (mounted) setState(() => note = s);
+    onNotice?.call(s);
   }
 
   void reset() {
@@ -1355,29 +1360,123 @@ class StudioState extends State<Studio> {
   @override
   Widget build(BuildContext context) {
     final q = previewQueue;
-    final controls = <Widget>[
-      Wrap(
-        spacing: 12,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          FilledButton.icon(
-            onPressed: files,
-            icon: const Icon(Icons.library_music),
-            label: const Text('Add audio'),
-          ),
-          DropdownButton<String>(
-            value: mode,
-            items: [
-              for (final m in modes) DropdownMenuItem(value: m, child: Text(m)),
+    final scheme = Theme.of(context).colorScheme;
+    const modeIcons = {
+      'Discovery': Icons.explore_rounded,
+      'Focus': Icons.center_focus_strong_rounded,
+      'Workout': Icons.fitness_center_rounded,
+      'Road Trip': Icons.directions_car_rounded,
+      'Party': Icons.celebration_rounded,
+      'Sleep': Icons.bedtime_rounded,
+      'Throwback': Icons.history_rounded,
+    };
+    Widget pill(
+      String label,
+      IconData icon,
+      VoidCallback? onTap, {
+      bool on = false,
+    }) => Material(
+      color: on
+          ? AppPalette.brandOrange
+          : scheme.onSurface.withValues(alpha: .08),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: on ? Colors.black : null),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: AppType.bodyStrong.copyWith(
+                  color: on ? Colors.black : null,
+                ),
+              ),
             ],
-            onChanged: (v) => setMode(v!),
           ),
-          FilterChip(
-            label: const Text('Auto DJ'),
-            selected: auto,
-            onSelected: (v) => setState(() => auto = v),
+        ),
+      ),
+    );
+    final controls = <Widget>[
+      // The DJ console: how the next songs are chosen and how they blend.
+      Text(
+        'DJ',
+        style: AppType.display.copyWith(
+          fontSize: 34,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -1.2,
+        ),
+      ),
+      Text(
+        'Pick a mood. The DJ plans the next songs and crossfades them.',
+        style: AppType.body.copyWith(color: scheme.onSurfaceVariant),
+      ),
+      const SizedBox(height: 14),
+      SizedBox(
+        height: 92,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: modes.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, i) {
+            final m = modes[i], on = mode == m;
+            return InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+              onTap: () => setMode(m),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                width: 118,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                  gradient: on
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            tints[i % tints.length],
+                            AppPalette.brandOrange.withValues(alpha: .8),
+                          ],
+                        )
+                      : null,
+                  color: on ? null : scheme.onSurface.withValues(alpha: .06),
+                  border: Border.all(
+                    color: on
+                        ? Colors.white.withValues(alpha: .3)
+                        : scheme.onSurface.withValues(alpha: .06),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(modeIcons[m] ?? Icons.album_rounded, size: 22),
+                    const Spacer(),
+                    Text(m, style: AppType.bodyStrong),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      const SizedBox(height: 14),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          pill(
+            auto ? 'Auto DJ on' : 'Auto DJ off',
+            Icons.auto_mode_rounded,
+            () => setState(() => auto = !auto),
+            on: auto,
           ),
+          pill('Sound & effects', Icons.equalizer_rounded, soundControls),
+          pill('Add audio', Icons.library_add_rounded, files),
           PopupMenuButton<int>(
             tooltip: 'Sleep timer',
             onSelected: timer,
@@ -1388,25 +1487,84 @@ class StudioState extends State<Studio> {
                   child: Text(m == 0 ? 'Off' : '$m minutes'),
                 ),
             ],
-            icon: const Icon(Icons.bedtime_outlined),
+            child: IgnorePointer(
+              child: pill('Sleep timer', Icons.bedtime_outlined, () {}),
+            ),
           ),
         ],
       ),
-      if (note != '') Text(note),
+      if (note != '')
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            note,
+            style: AppType.caption.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
       if (mode == 'Party')
         Text('Tap a ballot to vote · ${ballots.length} guest votes'),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 8,
-        children: [
-          for (int i = 0; i < 3; i++)
-            ChoiceChip(
-              showCheckmark: false,
-              label: Text(['Queue', 'Files', 'Lyrics'][i]),
-              selected: section == i,
-              onSelected: (_) => setState(() => section = i),
+      const SizedBox(height: 18),
+      // Tabs with a highlight that slides to the chosen one.
+      LayoutBuilder(
+        builder: (context, box) {
+          const names = ['Queue', 'Files', 'Lyrics'];
+          final w = min(box.maxWidth, 420.0) / names.length;
+          return SizedBox(
+            height: 42,
+            width: w * names.length,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.onSurface.withValues(alpha: .06),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  left: w * section,
+                  top: 3,
+                  bottom: 3,
+                  width: w,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.onSurface.withValues(alpha: .14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (var i = 0; i < names.length; i++)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: section == i,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => setState(() => section = i),
+                            child: Center(
+                              child: Text(
+                                names[i],
+                                style: AppType.bodyStrong.copyWith(
+                                  color: section == i
+                                      ? scheme.onSurface
+                                      : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
-        ],
+          );
+        },
       ),
       const SizedBox(height: 14),
       if (section == 0) ...[
@@ -1417,20 +1575,43 @@ class StudioState extends State<Studio> {
         ),
         const SizedBox(height: 10),
         if (q.isEmpty) const Text('Choose another track or add more files.'),
-        for (final t in q)
+        for (final (i, t) in q.indexed)
           ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 2),
-            leading: SizedBox.square(
-              dimension: 49,
-              child: TrackArtwork(t, radius: 11),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+            ),
+            hoverColor: scheme.onSurface.withValues(alpha: .06),
+            leading: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 26,
+                  child: Text(
+                    '${i + 1}',
+                    style: AppType.numeric.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SizedBox.square(
+                  dimension: 49,
+                  child: TrackArtwork(t, radius: 11),
+                ),
+              ],
             ),
             title: Text(
               t['title'],
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              style: AppType.bodyStrong,
             ),
             subtitle: Text(
-              t['artist'],
+              [
+                t['artist'],
+                if (t['bpm'] is num) '${(t['bpm'] as num).round()} BPM',
+                if (t['key'] != null) '${t['key']}',
+              ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

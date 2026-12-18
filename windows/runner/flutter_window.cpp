@@ -8,6 +8,11 @@
 #include <SystemMediaTransportControlsInterop.h>
 #include <winrt/Windows.Media.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Media.Control.h>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #pragma comment(lib, "windowsapp.lib")
 #include "resource.h"
 #pragma comment(lib, "shell32.lib")
@@ -175,6 +180,48 @@ bool FlutterWindow::OnCreate() {
       result->Error("voice");return;
     }
     result->Success();
+  });
+  // What other apps (browsers, music apps) are playing, from Windows media
+  // sessions. Each call returns the last reading at once and starts a fresh
+  // one on a worker thread, so the UI thread never waits on WinRT.
+  flutter::MethodChannel<flutter::EncodableValue> sessions(
+      flutter_controller_->engine()->messenger(), "aura/sessions",
+      &flutter::StandardMethodCodec::GetInstance());
+  sessions.SetMethodCallHandler([](const auto& call, auto result) {
+    static std::mutex lock;
+    static flutter::EncodableList last;
+    static std::atomic<bool> busy{false};
+    if(call.method_name()!="playing"){result->NotImplemented();return;}
+    {
+      std::lock_guard<std::mutex> guard(lock);
+      result->Success(flutter::EncodableValue(last));
+    }
+    bool idle=false;
+    if(!busy.compare_exchange_strong(idle,true)) return;
+    std::thread([]{
+      flutter::EncodableList found;
+      try{
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        using namespace winrt::Windows::Media::Control;
+        auto manager=GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+        for(auto const& session: manager.GetSessions()){
+          if(session.GetPlaybackInfo().PlaybackStatus()!=
+             GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing) continue;
+          auto props=session.TryGetMediaPropertiesAsync().get();
+          flutter::EncodableMap item;
+          item[flutter::EncodableValue("app")]=flutter::EncodableValue(winrt::to_string(session.SourceAppUserModelId()));
+          item[flutter::EncodableValue("title")]=flutter::EncodableValue(winrt::to_string(props.Title()));
+          item[flutter::EncodableValue("artist")]=flutter::EncodableValue(winrt::to_string(props.Artist()));
+          item[flutter::EncodableValue("album")]=flutter::EncodableValue(winrt::to_string(props.AlbumTitle()));
+          found.push_back(flutter::EncodableValue(item));
+        }
+      }catch(...){}
+      {
+        std::lock_guard<std::mutex> guard(lock);
+        last=found;
+      }
+      busy=false;
+    }).detach();
   });
   flutter::MethodChannel<flutter::EncodableValue> desktop(
       flutter_controller_->engine()->messenger(), "aura/desktop",

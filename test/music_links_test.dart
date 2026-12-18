@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nobad_music/agent.dart';
 import 'package:nobad_music/discovery.dart';
 import 'package:nobad_music/playback_links.dart';
+import 'package:nobad_music/now_playing_watch.dart';
+import 'package:nobad_music/lyrics.dart';
 
 void main() {
   test('only music, music news and setup pages may open', () {
@@ -61,5 +63,22 @@ void main() {
     expect(items.first['title'], 'New album & tour');
     expect(items.first['summary'], 'Big news');
     expect(items.first['time'], greaterThan(0));
+  });
+
+  test('browser media titles become clean songs', () {
+    expect(cleanNowPlaying('ArijitSinghVEVO', 'Arijit Singh - Kesariya (Official Video)'),
+        ('Arijit Singh', 'Kesariya'));
+    expect(cleanNowPlaying('Lumen - Topic', 'Glow'), ('Lumen', 'Glow'));
+    expect(cleanNowPlaying('', ''), isNull);
+  });
+
+  test('plain lyrics get spread over the song', () {
+    final lrc = autoTime('one\ntwo\n\nthree', 180000);
+    final stamps = RegExp(r'\[(\d+):(\d{2})\.(\d{2})\]').allMatches(lrc).toList();
+    expect(stamps, hasLength(3));
+    int ms(Match m) => int.parse(m[1]!) * 60000 + int.parse(m[2]!) * 1000;
+    expect(ms(stamps[0]), greaterThan(3000));
+    expect(ms(stamps[2]), lessThan(180000));
+    expect(ms(stamps[1]), greaterThan(ms(stamps[0])));
   });
 }

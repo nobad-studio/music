@@ -97,10 +97,19 @@ extension _Pages on _HomeState {
           feed('new:$cc:region', () => newReleases(cc)),
           subtitle: 'Charting in $name, out in the last six weeks',
         ),
+        if (!spotifyLinked)
+          connectCard(
+            title: 'Bring in your Spotify',
+            body: 'Top tracks, recent plays, liked songs and new releases, refreshed automatically.',
+            action: 'Connect',
+            color: const Color(0xff1db954),
+            icon: Icons.graphic_eq_rounded,
+            onTap: connectSpotify,
+          ),
         feedShelf(
           'New on Spotify',
           feed('spotify:new:$cc:region', () async {
-            final token = await spotifyAccess();
+            final token = await spotifyTokenQuiet();
             return token == null || token.isEmpty
                 ? <Data>[]
                 : spotifyNewReleases(token, cc);

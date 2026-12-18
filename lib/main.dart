@@ -44,6 +44,8 @@ import 'local_playlist_panel.dart';
 import 'discovery.dart';
 import 'history_finder.dart';
 import 'spotify_data.dart';
+import 'youtube_player.dart';
+import 'now_playing_watch.dart';
 
 part 'shell.dart';
 part 'browse.dart';
@@ -51,6 +53,8 @@ part 'islands.dart';
 part 'discover_ui.dart';
 part 'suggest.dart';
 part 'pages.dart';
+part 'youtube_ui.dart';
+part 'connect_ui.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -123,6 +127,31 @@ class _HomeState extends State<Home> {
   late Agent a = widget.agent;
   int page = 0, filter = 0, nowTab = 0, homeFilter = 0;
   bool nowPanel = true;
+  late final browserWatch = NowPlayingWatch(_heardElsewhere);
+
+  /// A song that played for 30 seconds in a browser or music app joins
+  /// your history, like a play here.
+  void _heardElsewhere(Data t, String app) {
+    if (!mounted) return;
+    final k = id(t), now = DateTime.now().millisecondsSinceEpoch;
+    final old = a.history[k];
+    change(() {
+      a.history[k] = {
+        ...?old,
+        ...t,
+        'count': ((old?['count'] as int?) ?? 0) + 1,
+        'date': now,
+      };
+      a.sites.add(app);
+    }, imported: true);
+    db?.event(t, 'played30', seconds: 30);
+    message('Added ${t['title']} by ${t['artist']} from your browser.');
+  }
+
+  bool spotifyLinked = false;
+  Data? ytTrack;
+  String? ytVideo;
+  final ytKey = GlobalKey<YouTubeBoxState>();
   String discoverGenre = 'pop';
   final artistCache = <String, Future<Data>>{};
   late bool sidebarRail = db?.get('sidebarRail') == 'true';
@@ -309,6 +338,7 @@ class _HomeState extends State<Home> {
           const Duration(minutes: 30),
           (_) => refreshData(quiet: true),
         );
+        if (db?.get('browserListen') != 'false') browserWatch.start();
         // Offer exports already on this PC, and keep a daily history copy.
         unawaited(scanExports());
         unawaited(backupHistory(db!.db).catchError((_) => null));
@@ -711,6 +741,7 @@ class _HomeState extends State<Home> {
     playback.dispose();
     maintenance?.cancel();
     dataTimer?.cancel();
+    browserWatch.stop();
     searchFocus.removeListener(_searchFocusChanged);
     search.dispose();
     searchFocus.dispose();
@@ -723,10 +754,29 @@ class _HomeState extends State<Home> {
     db?.logMix(a.mix(), a.round);
   }
 
+  /// A floating notice that sits above the player bar, never over it.
   void message(String text) {
+    final w = MediaQuery.sizeOf(context).width;
+    final side = w > 620 ? (w - 480) / 2 : 12.0;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(
+        SnackBar(
+          margin: EdgeInsets.fromLTRB(side, 0, side, w >= 600 ? 106 : 150),
+          duration: const Duration(seconds: 4),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.music_note_rounded,
+                size: 18,
+                color: AppPalette.brandOrange,
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(text)),
+            ],
+          ),
+        ),
+      );
   }
 
   Future<void> open(Uri uri) async {
@@ -1034,7 +1084,13 @@ class _HomeState extends State<Home> {
         ],
       ),
     );
-    if (selected != null) await open(selected);
+    if (selected == null) return;
+    final v = selected.queryParameters['v'];
+    if (v != null && YouTubeBox.supported) {
+      showYouTube({'artist': '', 'title': q}, v);
+    } else {
+      await open(selected);
+    }
   }
 
   Future<void> openStreamingLink() async {
@@ -1049,7 +1105,7 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> connectSpotify() async {
-    final client = await field('Spotify app Client ID');
+    final client = await spotifySetup();
     if (!mounted || client == null || client.isEmpty) return;
     try {
       final tokens = await authorizeSpotify(client);
@@ -1064,7 +1120,14 @@ class _HomeState extends State<Home> {
               (tokens['expires_in'] as int) * 1000,
         }),
       );
-      if (mounted) setState(() => profile = name);
+      if (mounted) {
+        setState(() {
+          profile = name;
+          spotifyLinked = true;
+        });
+        message('Spotify connected as $name. Syncing your music…');
+        unawaited(refreshData(quiet: true));
+      }
     } on TimeoutException {
       if (mounted) {
         message(
@@ -1276,6 +1339,8 @@ class _HomeState extends State<Home> {
                     spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
                         Uri.https('open.spotify.com', '/search/$q'),
                   );
+                } else if (s == 'Play video here') {
+                  playYouTube(t);
                 } else if (s == 'Open in YouTube') {
                   final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
                   if (url == null) {
@@ -1287,6 +1352,7 @@ class _HomeState extends State<Home> {
               },
               itemBuilder: (_) => [
                 for (final s in [
+                  if (YouTubeBox.supported) 'Play video here',
                   'Open in Spotify',
                   'Open in YouTube',
                   if (catalogLink != null) 'Open in Apple Music',

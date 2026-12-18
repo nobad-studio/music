@@ -170,51 +170,130 @@ abstract final class AppTheme {
           color: scheme.onSurface.withValues(alpha: .65),
         ),
       ),
+      // Overlays share the liquid glass look: smoked, rounded, with a thin
+      // bright rim, and they float clear of the player bar.
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        elevation: 10,
         backgroundColor: isDark
-            ? AppPalette.darkSurface3
+            ? const Color(0xf0161414)
             : AppPalette.lightNeutral[9],
         contentTextStyle: AppType.body.copyWith(color: Colors.white),
+        actionTextColor: AppPalette.brandOrange,
+        showCloseIcon: true,
+        closeIconColor: Colors.white70,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: isDark ? .14 : .5),
+          ),
         ),
       ),
       tooltipTheme: TooltipThemeData(
-        waitDuration: const Duration(milliseconds: 500),
+        waitDuration: const Duration(milliseconds: 450),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: isDark ? AppPalette.darkSurface3 : AppPalette.lightNeutral[9],
-          borderRadius: BorderRadius.circular(AppRadius.chip),
+          color: isDark ? const Color(0xf0161414) : AppPalette.lightNeutral[9],
+          borderRadius: BorderRadius.circular(AppRadius.round),
+          border: Border.all(color: Colors.white.withValues(alpha: .12)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x66000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
         ),
         textStyle: AppType.caption.copyWith(color: Colors.white),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: surface.withValues(alpha: .92),
-        modalBackgroundColor: surface.withValues(alpha: .92),
+        backgroundColor: isDark
+            ? const Color(0xf2141212)
+            : surface.withValues(alpha: .96),
+        modalBackgroundColor: isDark
+            ? const Color(0xf2141212)
+            : surface.withValues(alpha: .96),
         elevation: 0,
         showDragHandle: true,
+        dragHandleColor: Colors.white.withValues(alpha: .3),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.sheet),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppRadius.island),
+          ),
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: isDark ? .14 : .5),
           ),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: isDark
-            ? AppPalette.darkSurface1
+            ? const Color(0xf5161414)
             : AppPalette.lightSurface1,
-        elevation: 0,
+        elevation: 24,
+        shadowColor: Colors.black,
+        barrierColor: Colors.black.withValues(alpha: .55),
+        titleTextStyle: AppType.title.copyWith(
+          color: text,
+          fontWeight: FontWeight.w800,
+          fontSize: 22,
+        ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sheet),
+          borderRadius: BorderRadius.circular(AppRadius.island),
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: isDark ? .14 : .5),
+          ),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: isDark ? AppPalette.darkSurface3 : AppPalette.lightSurface3,
-        elevation: 4,
+        color: isDark ? const Color(0xf5181616) : AppPalette.lightSurface3,
+        elevation: 16,
+        shadowColor: Colors.black,
+        menuPadding: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: isDark ? .14 : .5),
+          ),
         ),
         textStyle: AppType.body.copyWith(color: text),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(
+            isDark ? const Color(0xf5181616) : AppPalette.lightSurface3,
+          ),
+          elevation: const WidgetStatePropertyAll(16),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              side: BorderSide(
+                color: Colors.white.withValues(alpha: isDark ? .14 : .5),
+              ),
+            ),
+          ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? AppPalette.brandOrange
+                : null,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? Colors.black : null,
+          ),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? Colors.white : null,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) =>
+              s.contains(WidgetState.selected) ? AppPalette.brandOrange : null,
+        ),
       ),
     );
   }

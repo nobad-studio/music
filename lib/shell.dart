@@ -52,6 +52,20 @@ extension _Shell on _HomeState {
   Widget settingsPage() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (NowPlayingWatch.supported)
+        panel(
+          'Listening elsewhere',
+          'Songs that play for 30 seconds in Chrome, Edge, Brave, Firefox or music apps like Spotify are added to your history on this PC.',
+          [
+            Switch(
+              value: db?.get('browserListen') != 'false',
+              onChanged: (v) => redraw(() {
+                db?.put('browserListen', '$v');
+                v ? browserWatch.start() : browserWatch.stop();
+              }),
+            ),
+          ],
+        ),
       panel(
         'Appearance & accessibility',
         'NOBAD Music stays dark. Choose the surface treatment; high contrast and reduced motion follow your system settings.',
@@ -556,6 +570,12 @@ extension _Shell on _HomeState {
                           ),
                         ),
                 ),
+                if (ytVideo != null)
+                  Positioned(
+                    right: 20,
+                    bottom: wide ? 112 : 150,
+                    child: youTubeCard(),
+                  ),
               ],
             ),
           ),

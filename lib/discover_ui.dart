@@ -303,14 +303,25 @@ extension _DiscoverUi on _HomeState {
     }
   }
 
+  /// A Spotify token only when you have signed in; never asks.
+  Future<String?> spotifyTokenQuiet() async {
+    try {
+      final stored = await Vault.read('spotifySession');
+      if (stored == null || stored.isEmpty) return null;
+      return await spotifyAccess();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Pulls top, recent and liked tracks from Spotify. Returns how many
   /// songs were added or updated, 0 when Spotify is not connected.
   Future<int> syncSpotify() async {
     if (!online) return 0;
-    String? token;
-    try {
-      token = await spotifyAccess();
-    } catch (_) {}
+    final token = await spotifyTokenQuiet();
+    if (mounted) {
+      redraw(() => spotifyLinked = token != null && token.isNotEmpty);
+    }
     if (token == null || token.isEmpty) return 0;
     final now = DateTime.now().millisecondsSinceEpoch;
     final got = await Future.wait([
@@ -359,6 +370,7 @@ extension _DiscoverUi on _HomeState {
 
   void _ensureResolver() {
     studio.currentState?.resolver ??= (t) => resolvePlayable(t, cc: region);
+    studio.currentState?.onNotice ??= message;
   }
 
   /// Plays a track inside the app. Owned files play directly; anything else
@@ -368,6 +380,7 @@ extension _DiscoverUi on _HomeState {
     final s = studio.currentState;
     if (s == null) return;
     _ensureResolver();
+    if (ytVideo != null) closeYouTube();
     if (t['kind'] == 'album') {
       // Albums open as a search so every song on them is one tap away.
       search.text = '${t['artist']} ${t['album'] ?? t['title']}';
