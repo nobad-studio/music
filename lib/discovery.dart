@@ -79,10 +79,61 @@ const regions = {
 };
 
 /// The listener's region from the system locale, defaulting to the US.
+/// Your country for charts: the system locale when it names one we know,
+/// otherwise the time zone (Windows often says en-US everywhere).
 String localRegion() {
   final parts = Platform.localeName.split(RegExp(r'[_\-.]'));
   final cc = parts.length > 1 ? parts[1].toLowerCase() : '';
+  final zone = regionForZone(DateTime.now().timeZoneName);
+  if (zone != null && zone != cc) return zone;
   return regions.containsKey(cc) ? cc : 'us';
+}
+
+/// Maps Windows and IANA time zone names to a chart region.
+String? regionForZone(String zone) {
+  final z = zone.toLowerCase();
+  const map = {
+    'india': 'in',
+    'kolkata': 'in',
+    'calcutta': 'in',
+    'ist': 'in',
+    'gmt standard': 'gb',
+    'london': 'gb',
+    'bst': 'gb',
+    'tokyo': 'jp',
+    'jst': 'jp',
+    'korea': 'kr',
+    'seoul': 'kr',
+    'kst': 'kr',
+    'e. south america': 'br',
+    'sao paulo': 'br',
+    'brt': 'br',
+    'central standard time (mexico)': 'mx',
+    'mexico': 'mx',
+    'w. europe': 'de',
+    'berlin': 'de',
+    'romance': 'fr',
+    'paris': 'fr',
+    'madrid': 'es',
+    'w. central africa': 'ng',
+    'lagos': 'ng',
+    'south africa': 'za',
+    'johannesburg': 'za',
+    'aus ': 'au',
+    'sydney': 'au',
+    'se asia': 'id',
+    'jakarta': 'id',
+    'manila': 'ph',
+    'singapore standard': 'ph',
+    'turkey': 'tr',
+    'istanbul': 'tr',
+    'arabian': 'ae',
+    'dubai': 'ae',
+  };
+  for (final e in map.entries) {
+    if (z.contains(e.key)) return e.value;
+  }
+  return null;
 }
 
 // ───────────────────────── Apple Music ─────────────────────────
@@ -462,6 +513,57 @@ Future<Data> artistInfo(String name) async {
   return info;
 }
 
+/// An artist's most played songs on Deezer, most popular first.
+Future<List<Data>> artistTopSongs(String name, {int limit = 20}) async {
+  final found = await fetchJson(
+    Uri.https('api.deezer.com', '/search/artist', {'q': name, 'limit': '5'}),
+  );
+  final hits = (found['data'] as List?)?.whereType<Map>().toList() ?? const [];
+  final hit =
+      hits.where((a) => clean('${a['name']}') == clean(name)).firstOrNull ??
+      hits.firstOrNull;
+  if (hit == null || hit['id'] == null) return const [];
+  final data = await fetchJson(
+    Uri.https('api.deezer.com', '/artist/${hit['id']}/top', {
+      'limit': '$limit',
+    }),
+  );
+  return [
+    for (final (i, t)
+        in ((data['data'] as List?) ?? const []).whereType<Map>().indexed)
+      {..._deezer(t), 'rank': i + 1},
+  ];
+}
+
+/// An artist's newest songs in [cc], latest release first.
+Future<List<Data>> artistLatestSongs(String name, {String cc = 'us'}) async {
+  final data = await fetchJson(
+    Uri.https('itunes.apple.com', '/search', {
+      'term': name,
+      'entity': 'song',
+      'attribute': 'artistTerm',
+      'limit': '100',
+      'country': cc,
+    }),
+  );
+  final want = clean(name);
+  final seen = <String>{};
+  final rows = <(String, Data)>[];
+  for (final t in (data['results'] as List?) ?? const []) {
+    if (t is! Map || t['artistName'] is! String || t['trackName'] is! String) {
+      continue;
+    }
+    if (!clean(t['artistName']).contains(want)) continue;
+    final x = _apple(Data.from(t), cc);
+    if (!seen.add(id(x))) continue;
+    final date = '${t['releaseDate'] ?? ''}';
+    if (date.length >= 10) x['released'] = date.substring(0, 10);
+    rows.add((date, x));
+  }
+  rows.sort((a, b) => b.$1.compareTo(a.$1));
+  return [for (final r in rows.take(24)) r.$2];
+}
+
 /// Albums and singles matching a search, newest first.
 Future<List<Data>> appleAlbums(String term, {String cc = 'us'}) async {
   final data = await fetchJson(
@@ -493,18 +595,23 @@ Future<List<Data>> appleAlbums(String term, {String cc = 'us'}) async {
 /// YouTube videos for a song, found without an API key by reading the
 /// public search page: the official video first, then official audio.
 Future<List<String>> findYouTubeVideos(String artist, String title) async {
+  // Official uploads first; lyric and plain uploads are the ones labels
+  // rarely block from playing inside other apps.
+  final pages = await Future.wait([
+    for (final kind in ['official video', 'official audio', 'lyrics', 'audio'])
+      fetchText(
+        Uri.https('www.youtube.com', '/results', {
+          'search_query': '$artist $title $kind',
+          'sp': 'EgIQAQ==', // videos only
+        }),
+        headers: {'Accept-Language': 'en-US,en;q=0.8'},
+      ).catchError((Object _) => ''),
+  ]);
   final ids = <String>[];
-  for (final kind in ['official video', 'official audio']) {
-    final html = await fetchText(
-      Uri.https('www.youtube.com', '/results', {
-        'search_query': '$artist $title $kind',
-        'sp': 'EgIQAQ==', // videos only
-      }),
-      headers: {'Accept-Language': 'en-US,en;q=0.8'},
-    );
+  for (final html in pages) {
     for (final m in RegExp(
       r'"videoRenderer":\{"videoId":"([\w-]{11})"',
-    ).allMatches(html).take(4)) {
+    ).allMatches(html).take(3)) {
       if (!ids.contains(m[1])) ids.add(m[1]!);
     }
   }
@@ -567,3 +674,60 @@ List<Data> rankSongs(String query, List<Data> songs) {
     ..sort((a, b) => b.$2.compareTo(a.$2));
   return [for (final e in scored) e.$1];
 }
+
+/// Extra shelves people expect in each region: (title, subtitle, search).
+const regionMixes = <String, List<(String, String, String)>>{
+  'in': [
+    (
+      'Bollywood hits',
+      'The film songs everyone is playing',
+      'bollywood hits 2025',
+    ),
+    (
+      'Punjabi bangers',
+      'Karan Aujla, Diljit, AP Dhillon and more',
+      'punjabi hits',
+    ),
+    ('Mashups', 'Bollywood and Punjabi mashups', 'bollywood mashup'),
+    (
+      'Romantic Hindi',
+      'Arijit, Jubin, Shreya and friends',
+      'arijit singh romantic',
+    ),
+    (
+      'Indian indie',
+      'Prateek Kuhad, Anuv Jain, The Local Train',
+      'anuv jain prateek kuhad',
+    ),
+    ('Desi hip-hop', 'DIVINE, Seedhe Maut, KR\$NA', 'desi hip hop divine'),
+    (
+      'South hits',
+      'Tamil, Telugu and Malayalam favourites',
+      'anirudh tamil hits',
+    ),
+    (
+      'Lo-fi Bollywood',
+      'Slowed and reverb for late nights',
+      'lofi bollywood slowed reverb',
+    ),
+  ],
+  'kr': [
+    ('K-pop now', 'Today\'s biggest idols', 'kpop hits'),
+    ('K-R&B', 'Smooth Korean R&B', 'korean r&b'),
+  ],
+  'br': [
+    ('Funk & sertanejo', 'Brazil\'s party anthems', 'funk brasileiro'),
+    ('MPB', 'Música popular brasileira', 'mpb'),
+  ],
+  'mx': [('Regional mexicano', 'Corridos and banda', 'corridos tumbados')],
+  'ng': [('Afrobeats', 'Lagos to the world', 'afrobeats hits')],
+  'jp': [('J-pop & anime', 'Japan\'s favourites', 'j-pop anime')],
+};
+
+/// Region shelves, or a couple of global ones when we have none.
+List<(String, String, String)> mixesFor(String cc) =>
+    regionMixes[cc] ??
+    const [
+      ('Pop right now', 'Big songs this week', 'pop hits'),
+      ('Chill', 'Easy listening', 'chill hits'),
+    ];

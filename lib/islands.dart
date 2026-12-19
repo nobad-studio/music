@@ -627,6 +627,8 @@ extension _Islands on _HomeState {
           ),
 
           const SizedBox(width: AppSpacing.x2),
+          if (online && MediaQuery.sizeOf(context).width >= 1000)
+            regionButton(compact: true),
           IconButton(
             tooltip: 'Refresh music data (F5)',
             onPressed: busy ? null : refreshData,
@@ -775,9 +777,9 @@ extension _Islands on _HomeState {
         _Reveal(
           3,
           // The hero follows the player, so it updates on every track change.
-          ValueListenableBuilder<int>(
-            valueListenable: playback,
-            builder: (_, _, _) => nowHero(wide),
+          ListenableBuilder(
+            listenable: Listenable.merge([playback, ytClock]),
+            builder: (_, _) => nowHero(wide),
           ),
         ),
         if (foundExports.isNotEmpty) exportsBanner(),
@@ -786,6 +788,7 @@ extension _Islands on _HomeState {
           spotifyCard(
             pitch: 'Make Home yours: your top tracks and liked songs shape every mix here.',
           ),
+        if (online) songRiver(),
         ...discoverShelves(),
         // With listening history the card offers a personal Smart dig.
         if (a.plan().isNotEmpty) hero(wide),
@@ -820,7 +823,13 @@ extension _Islands on _HomeState {
 
   Widget nowHero(bool wide) {
     final s = studio.currentState;
-    final t = s?.selection;
+    // YouTube and loading tracks win over the music player's selection, so
+    // the card shows what is really playing.
+    final yt = ytTrack != null && ytVideo != null;
+    final pending = loadingTrack;
+    final t = pending ?? (yt ? ytTrack : s?.selection);
+    final playing = yt ? ytPlaying : _playing;
+    final started = yt || s?.now != null;
     final scheme = Theme.of(context).colorScheme;
     final art = t == null ? null : artworkProvider(t);
     final height = wide ? 232.0 : 260.0;
@@ -912,10 +921,16 @@ extension _Islands on _HomeState {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Bars(active: _playing, size: 16),
+                  Bars(active: playing, size: 16),
                   const SizedBox(width: 8),
                   Text(
-                    s?.now == null ? 'Ready to play' : 'Continue listening',
+                    pending != null
+                        ? 'Loading…'
+                        : !started
+                        ? 'Ready to play'
+                        : playing
+                        ? 'Now playing'
+                        : 'Continue listening',
                     style: AppType.caption.copyWith(
                       color: AppPalette.bone.withValues(alpha: .85),
                       fontWeight: FontWeight.w600,
@@ -954,11 +969,24 @@ extension _Islands on _HomeState {
                 mainAxisSize: MainAxisSize.min,
                 spacing: AppSpacing.x2,
                 children: [
-                  _PlayDisc(
-                    playing: _playing,
-                    size: 52,
-                    onPressed: () => s?.now == null ? s?.play(t) : s?.toggle(),
-                  ),
+                  if (pending != null)
+                    const SizedBox.square(
+                      dimension: 52,
+                      child: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator(strokeWidth: 3),
+                      ),
+                    )
+                  else
+                    _PlayDisc(
+                      playing: playing,
+                      size: 52,
+                      onPressed: () => yt
+                          ? ytToggle()
+                          : s?.now == null
+                          ? playHere(t)
+                          : s?.toggle(),
+                    ),
                   _LikeButton(
                     liked: _liked(t),
                     onPressed: () => rate(t, !_liked(t)),
@@ -1047,7 +1075,6 @@ extension _Islands on _HomeState {
 
   Widget quickPicks(List<Data> picks) {
     final scheme = Theme.of(context).colorScheme;
-    final now = studio.currentState?.now;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1112,12 +1139,36 @@ extension _Islands on _HomeState {
                             ),
                             Padding(
                               padding: const EdgeInsets.only(right: 12),
-                              child: now != null && id(now) == id(t)
-                                  ? Bars(active: _playing, size: 18)
-                                  : Icon(
-                                      Icons.play_arrow_rounded,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
+                              child: ListenableBuilder(
+                                listenable: Listenable.merge([
+                                  playback,
+                                  ytClock,
+                                ]),
+                                builder: (context, _) {
+                                  final yt = ytTrack != null && ytVideo != null;
+                                  final current = yt
+                                      ? ytTrack
+                                      : studio.currentState?.now;
+                                  if (loadingTrack != null &&
+                                      id(loadingTrack!) == id(t)) {
+                                    return const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    );
+                                  }
+                                  return current != null && id(current) == id(t)
+                                      ? Bars(
+                                          active: yt ? ytPlaying : _playing,
+                                          size: 18,
+                                        )
+                                      : Icon(
+                                          Icons.play_arrow_rounded,
+                                          color: scheme.onSurfaceVariant,
+                                        );
+                                },
+                              ),
                             ),
                           ],
                         ),
@@ -1234,10 +1285,28 @@ extension _Islands on _HomeState {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text('Up next', style: AppType.bodyStrong),
+            const SizedBox(height: 4),
+            Row(
+              spacing: 6,
+              children: [
+                for (final (i, label) in const [(0, 'Up next'), (1, 'Lyrics')])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: (nowTab == 1 ? 1 : 0) == i,
+                    showCheckmark: false,
+                    onSelected: (_) => redraw(() => nowTab = i),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
             Expanded(
-              child: next.isEmpty
+              child: nowTab == 1
+                  ? _YtLyrics(
+                      track: y,
+                      clock: ytClock,
+                      onSeek: (sec) => ytKey.currentState?.seek(sec),
+                    )
+                  : next.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
@@ -1593,7 +1662,8 @@ extension _Islands on _HomeState {
     builder: (context, _) {
       final s = studio.currentState;
       final yt = ytTrack != null && ytVideo != null;
-      final t = yt ? ytTrack : s?.now;
+      final pending = loadingTrack;
+      final t = pending ?? (yt ? ytTrack : s?.now);
       final width = MediaQuery.sizeOf(context).width;
       final roomy = width >= 900;
       final scheme = Theme.of(context).colorScheme;
@@ -1733,11 +1803,28 @@ extension _Islands on _HomeState {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: _PlayDisc(
-                  playing: playing,
-                  onPressed: yt ? ytToggle : s.toggle,
-                  size: 40,
-                ),
+                child: pending != null
+                    ? Tooltip(
+                        message: 'Loading ${pending['title']}',
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          padding: const EdgeInsets.all(10),
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppPalette.brandOrange,
+                          ),
+                          child: const CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Colors.black,
+                          ),
+                        ),
+                      )
+                    : _PlayDisc(
+                        playing: playing,
+                        onPressed: yt ? ytToggle : s.toggle,
+                        size: 40,
+                      ),
               ),
               IconButton(
                 tooltip: 'Next',

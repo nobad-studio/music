@@ -5,13 +5,20 @@ extension _Browse on _HomeState {
     final personal = a.plan().isNotEmpty;
     final hasFiles = studio.currentState?.songs.isNotEmpty == true;
     return Container(
+      // Clear space from the shelf above so the card never tucks under it.
+      margin: const EdgeInsets.only(top: 28, bottom: 8),
       padding: const EdgeInsets.all(AppSpacing.x4),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppPalette.brandOrange.withValues(alpha: .2),
+            Colors.white.withValues(alpha: .03),
+          ],
         ),
+        border: Border.all(color: Colors.white.withValues(alpha: .1)),
       ),
       child: Row(
         children: [
@@ -20,7 +27,7 @@ extension _Browse on _HomeState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  personal ? 'MADE FOR YOU' : 'DISCOVER',
+                  personal ? 'Made for you' : 'Discover',
                   style: AppType.overline.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

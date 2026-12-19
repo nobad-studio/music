@@ -26,6 +26,7 @@ import 'brain.dart';
 import 'services.dart';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/gestures.dart'
     show kBackMouseButton, kForwardMouseButton;
 
@@ -46,6 +47,7 @@ import 'discovery.dart';
 import 'history_finder.dart';
 import 'spotify_data.dart';
 import 'youtube_player.dart';
+import 'lyrics.dart' show findLyrics, parseLyrics, Line;
 import 'now_playing_watch.dart';
 
 part 'shell.dart';
@@ -161,6 +163,9 @@ class _HomeState extends State<Home> {
   final ytKey = GlobalKey<YouTubeBoxState>();
   // YouTube position, length (seconds) and playing (1/0) for the player bar.
   final ytClock = ValueNotifier<List<num>>(const [0, 0, 0]);
+  Timer? ytWatchdog;
+  // The song being looked up or buffered, shown in the player bar.
+  Data? loadingTrack;
   String discoverGenre = 'pop';
   final artistCache = <String, Future<Data>>{};
   late bool sidebarRail = db?.get('sidebarRail') == 'true';
@@ -683,6 +688,7 @@ class _HomeState extends State<Home> {
     maintenance?.cancel();
     liveTimer?.cancel();
     meaningTimer?.cancel();
+    ytWatchdog?.cancel();
     dataTimer?.cancel();
     browserWatch.stop();
     searchFocus.removeListener(_searchFocusChanged);
@@ -888,7 +894,7 @@ class _HomeState extends State<Home> {
       final found = <String, Data>{};
       var failed = false;
       try {
-        for (final t in rankSongs(q, await discover(q))) {
+        for (final t in rankSongs(q, await discover(q, cc: region))) {
           found[id(t)] = t;
         }
       } catch (_) {
@@ -933,7 +939,7 @@ class _HomeState extends State<Home> {
     int failed = 0;
     for (final q in plan) {
       try {
-        for (final t in rankSongs(q, await discover(q))) {
+        for (final t in rankSongs(q, await discover(q, cc: region))) {
           found[id(t)] = t;
         }
       } catch (_) {
@@ -1005,7 +1011,7 @@ class _HomeState extends State<Home> {
     ];
     final found = <String, Data>{};
     for (final name in names.take(2)) {
-      for (final item in await discover(name)) {
+      for (final item in await discover(name, cc: region)) {
         found[id(item)] = item;
       }
     }

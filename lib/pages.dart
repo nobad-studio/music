@@ -86,6 +86,7 @@ extension _Pages on _HomeState {
           ),
         )
       else ...[
+        songRiver(),
         feedShelf(
           'Top songs in $name',
           feed('top:$cc:region', () => appleTop(cc)),
@@ -97,6 +98,15 @@ extension _Pages on _HomeState {
           feed('new:$cc:region', () => newReleases(cc)),
           subtitle: 'Charting in $name, out in the last six weeks',
         ),
+        for (final (title, sub, q) in mixesFor(cc))
+          feedShelf(
+            title,
+            feed(
+              'mix:$q:$cc:region',
+              () async => rankSongs(q, await appleSearch(q, limit: 25, cc: cc)),
+            ),
+            subtitle: sub,
+          ),
         if (!spotifyLinked) spotifyCard(),
         feedShelf(
           'New on Spotify',
@@ -348,6 +358,22 @@ extension _Pages on _HomeState {
         songList,
       ],
       if (online) artistPanel(artist, results),
+      if (online)
+        feedShelf(
+          'Popular from $artist',
+          feed('artist-top:${clean(artist)}', () => artistTopSongs(artist)),
+          subtitle: 'Their most played songs',
+          ranked: true,
+        ),
+      if (online)
+        feedShelf(
+          'Latest from $artist',
+          feed(
+            'artist-new:${clean(artist)}:$region',
+            () => artistLatestSongs(artist, cc: region),
+          ),
+          subtitle: 'Newest releases first',
+        ),
       if (online)
         feedShelf(
           'Albums',

@@ -13,6 +13,9 @@ String _ago(int ms) {
 
 /// A cover card. On hover an orange play disc rises from the corner;
 /// pressing squishes the card slightly.
+/// Results of finished shelf loads, keyed by their future.
+final _loaded = Expando<List<Data>>('feed');
+
 class _HoverCard extends StatefulWidget {
   final Data track;
   final VoidCallback onPlay;
@@ -156,12 +159,19 @@ class _HoverCardState extends State<_HoverCard> {
                       style: AppType.bodyStrong,
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.caption.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    // A pick shows why it was chosen while you point at it.
+                    AnimatedSwitcher(
+                      duration: ms,
+                      child: Text(
+                        hover && t['why'] != null ? '${t['why']}' : subtitle,
+                        key: ValueKey(hover && t['why'] != null),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.caption.copyWith(
+                          color: hover && t['why'] != null
+                              ? AppPalette.brandOrange
+                              : scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -384,12 +394,20 @@ extension _DiscoverUi on _HomeState {
   set region(String cc) {
     db?.put('region', cc);
     feeds.removeWhere((k, _) => k.endsWith(':region'));
+    catalogQuery = '';
+    message('Charts, mixes and search now follow ${regions[cc] ?? cc}');
     redraw(() {});
   }
 
   /// Loads a shelf once per session; failures show as an empty shelf.
   Future<List<Data>> feed(String key, Future<List<Data>> Function() load) =>
-      feeds.putIfAbsent(key, () => load().catchError((Object _) => <Data>[]));
+      feeds.putIfAbsent(key, () {
+        final f = load().catchError((Object _) => <Data>[]);
+        // Remember the result so a shelf scrolled back into view draws at
+        // its final height at once instead of jumping from a placeholder.
+        f.then((v) => _loaded[f] = v);
+        return f;
+      });
 
   void _ensureResolver() {
     studio.currentState?.resolver ??= (t) => resolvePlayable(t, cc: region);
@@ -425,6 +443,7 @@ extension _DiscoverUi on _HomeState {
         ? 0
         : max(0, playable.indexWhere((x) => id(x) == id(t)));
     final pick = playable[start];
+    redraw(() => loadingTrack = pick);
     if (fullSongs &&
         pick['path'] is! String &&
         pick['stream'] == null &&
@@ -440,25 +459,20 @@ extension _DiscoverUi on _HomeState {
       if (await playYouTube(pick, quiet: true)) {
         if (s.deck?.state.playing == true) s.toggle();
         redraw(() {});
-        return;
+        return; // loading clears when the video starts playing
       }
-      message(
-        'No YouTube video found for ${pick['title']}. Playing a preview.',
-      );
+      pick['ytBlocked'] = true;
+      message('No YouTube video for ${pick['title']}. Playing a preview.');
     }
-    await s.playList(playable, start);
-    final now = s.now;
-    if (mounted && now != null && id(now) == id(t) && now['path'] is! String) {
-      message(
-        now['stream'] != null
-            ? 'Playing the full track from ${now['source'] ?? 'Audius'}.'
-            : 'Playing a 30-second preview from ${now['source'] ?? 'Apple Music'}.',
-      );
+    try {
+      await s.playList(playable, start);
+    } finally {
+      if (mounted) redraw(() => loadingTrack = null);
     }
   }
 
   Widget _placeholderShelf() => SizedBox(
-    height: 224,
+    height: 232,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
       itemCount: 6,
@@ -487,9 +501,13 @@ extension _DiscoverUi on _HomeState {
     bool ranked = false,
   }) => FutureBuilder<List<Data>>(
     future: future,
+    initialData: _loaded[future],
     builder: (context, snap) {
       final items = snap.data ?? const <Data>[];
-      if (snap.connectionState == ConnectionState.done && items.isEmpty) {
+      final settled =
+          snap.connectionState == ConnectionState.done ||
+          _loaded[future] != null;
+      if (settled && items.isEmpty) {
         return const SizedBox.shrink();
       }
       final scheme = Theme.of(context).colorScheme;
@@ -559,8 +577,58 @@ extension _DiscoverUi on _HomeState {
     },
   );
 
-  Widget regionButton() => PopupMenuButton<String>(
-    tooltip: 'Change region',
+  /// Charts, new releases and regional mixes woven into one stream for
+  /// the moving song river, with no song twice.
+  Future<List<Data>> riverFeed() {
+    final cc = region;
+    return feed('river:$cc', () async {
+      final mixes = mixesFor(cc).take(3).toList();
+      final lists = await Future.wait([
+        feed('top:$cc:region', () => appleTop(cc)),
+        feed('new:$cc:region', () => newReleases(cc)),
+        for (final (_, _, q) in mixes)
+          feed(
+            'mix:$q:$cc:region',
+            () async => rankSongs(q, await appleSearch(q, limit: 25, cc: cc)),
+          ),
+      ]);
+      final seen = <String>{};
+      final out = <Data>[];
+      for (var i = 0; out.length < 40; i++) {
+        var any = false;
+        for (final l in lists) {
+          if (i >= l.length) continue;
+          any = true;
+          final t = l[i];
+          if (t['kind'] != 'album' && seen.add(id(t))) out.add(t);
+        }
+        if (!any) break;
+      }
+      return out;
+    });
+  }
+
+  /// A slowly moving row of songs from everything Discover knows about.
+  Widget songRiver() => FutureBuilder<List<Data>>(
+    future: riverFeed(),
+    initialData: _loaded[riverFeed()],
+    builder: (context, snap) {
+      final items = snap.data ?? const <Data>[];
+      if (items.length < 6) return const SizedBox(height: 8);
+      return Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 4),
+        child: _SongRiver(
+          items: items,
+          badge: (t) => playBadge(t, solid: true, compact: true),
+          onPlay: (i) => playHere(items[i], items, i),
+        ),
+      );
+    },
+  );
+
+  Widget regionButton({bool compact = false}) => PopupMenuButton<String>(
+    tooltip:
+        'Region for charts, mixes and search: ${regions[region] ?? region}',
     initialValue: region,
     onSelected: (cc) => region = cc,
     itemBuilder: (_) => [
@@ -575,7 +643,9 @@ extension _DiscoverUi on _HomeState {
           const Icon(Icons.public_rounded, size: 16),
           const SizedBox(width: 6),
           Text(
-            regions[region] ?? region.toUpperCase(),
+            compact
+                ? region.toUpperCase()
+                : regions[region] ?? region.toUpperCase(),
             style: AppType.bodyStrong,
           ),
           const Icon(Icons.expand_more_rounded, size: 18),
@@ -586,10 +656,119 @@ extension _DiscoverUi on _HomeState {
 
   /// Global taste in one place: regional chart, new releases, open-network
   /// full tracks and music news.
+  /// Songs you have liked or played lately, newest first.
+  List<Data> tasteSeeds() {
+    final current = ytTrack ?? studio.currentState?.now;
+    final seen = <String>{};
+    return [
+      for (final t in [
+        ?current,
+        ...a.votes.values.where((v) => v['like'] == true).toList().reversed,
+        ...recentTracks(studio.currentState?.songs ?? const []),
+      ])
+        if (t['title'] != null && t['artist'] != null && seen.add(id(t))) t,
+    ].take(40).toList();
+  }
+
+  /// Regional songs ranked against your taste. With the on-device model the
+  /// match is by meaning (a taste vector from your likes and plays); without
+  /// it, by shared artists and genres. Each pick says why it was chosen.
+  Future<List<Data>> pickedForYou() {
+    final cc = region;
+    final seeds = tasteSeeds();
+    // The playing song joins the taste, but only likes and plays renew the
+    // shelf, so it doesn't reload on every track change.
+    final playing = ytTrack ?? studio.currentState?.now;
+    final stable = seeds.where((t) => playing == null || id(t) != id(playing));
+    final key = 'picked:$cc:${stable.map(id).take(8).join(',')}:$aiReady';
+    return feed(key, () async {
+      if (seeds.isEmpty) return const <Data>[];
+      final pools = await Future.wait([
+        feed('top:$cc:region', () => appleTop(cc)),
+        feed('new:$cc:region', () => newReleases(cc)),
+        for (final (_, _, q) in mixesFor(cc))
+          feed(
+            'mix:$q:$cc:region',
+            () async => rankSongs(q, await appleSearch(q, limit: 25, cc: cc)),
+          ),
+        feed('deezer:chart', () => deezerChart()),
+      ]);
+      final heard = {for (final t in seeds) id(t)};
+      final pool = <String, Data>{
+        for (final l in pools)
+          for (final t in l)
+            if (t['kind'] != 'album' && !heard.contains(id(t))) id(t): t,
+      }.values.toList();
+      if (pool.isEmpty) return const <Data>[];
+      final scored = <(Data, double, Data)>[];
+      if (aiReady) {
+        final brain = Brain.instance;
+        final sv = await brain.vectors(seeds);
+        final pv = await brain.vectors(pool);
+        // Recent seeds count more, so the taste follows what you play now.
+        final taste = Float32List(sv.first.length);
+        for (var i = 0; i < sv.length; i++) {
+          final w = 1 / (1 + i * .15);
+          for (var d = 0; d < taste.length; d++) {
+            taste[d] += sv[i][d] * w;
+          }
+        }
+        for (var i = 0; i < pool.length; i++) {
+          var best = 0, near = -1.0;
+          for (var j = 0; j < sv.length; j++) {
+            final c = cosine(pv[i], sv[j]);
+            if (c > near) (best, near) = (j, c);
+          }
+          scored.add((
+            pool[i],
+            cosine(pv[i], taste) * .6 + near * .4,
+            seeds[best],
+          ));
+        }
+      } else {
+        final artists = <String, Data>{
+          for (final t in seeds) clean(mainArtist('${t['artist']}')): t,
+        };
+        final genres = <String, Data>{
+          for (final t in seeds)
+            if ('${t['genre'] ?? ''}'.isNotEmpty) clean('${t['genre']}'): t,
+        };
+        for (final t in pool) {
+          final by = artists[clean(mainArtist('${t['artist']}'))];
+          final like = genres[clean('${t['genre'] ?? ''}')];
+          final score =
+              (by != null ? .7 : 0) +
+              (like != null ? .35 : 0) +
+              (t['rank'] is num ? .2 / (t['rank'] as num) : 0);
+          if (score > 0) scored.add((t, score.toDouble(), by ?? like!));
+        }
+      }
+      scored.sort((x, y) => y.$2.compareTo(x.$2));
+      // No more than two songs per artist keeps the shelf varied.
+      final per = <String, int>{};
+      final out = <Data>[];
+      for (final (t, _, why) in scored) {
+        final k = clean(mainArtist('${t['artist']}'));
+        if ((per[k] = (per[k] ?? 0) + 1) > 2) continue;
+        out.add({...t, 'why': 'Because you like ${why['title']}'});
+        if (out.length == 20) break;
+      }
+      return out;
+    });
+  }
+
   List<Widget> discoverShelves() {
     if (!online) return const [];
     final cc = region, name = regions[cc] ?? cc.toUpperCase();
     return [
+      if (tasteSeeds().isNotEmpty)
+        feedShelf(
+          'Picked for you',
+          pickedForYou(),
+          subtitle: aiReady
+              ? 'Matched by meaning to your likes and plays, on this device'
+              : 'From artists and genres you play. Install the on-device AI for closer matches',
+        ),
       feedShelf(
         'Top songs in $name',
         feed('top:$cc:region', () => appleTop(cc)),
@@ -602,6 +781,15 @@ extension _DiscoverUi on _HomeState {
         feed('new:$cc:region', () => newReleases(cc)),
         subtitle: 'Charting in $name, out in the last six weeks',
       ),
+      for (final (title, sub, q) in mixesFor(cc))
+        feedShelf(
+          title,
+          feed(
+            'mix:$q:$cc:region',
+            () async => rankSongs(q, await appleSearch(q, limit: 25, cc: cc)),
+          ),
+          subtitle: sub,
+        ),
       feedShelf(
         'Rising worldwide',
         feed('audius:trending', () => audiusTrending()),
@@ -619,6 +807,7 @@ extension _DiscoverUi on _HomeState {
 
   Widget newsShelf() => FutureBuilder<List<Data>>(
     future: feed('news', musicNews),
+    initialData: _loaded[feed('news', musicNews)],
     builder: (context, snap) {
       final items = snap.data ?? const <Data>[];
       if (items.isEmpty) return const SizedBox.shrink();
@@ -999,6 +1188,154 @@ extension _DiscoverUi on _HomeState {
               child: const Text('Review and import'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Songs drifting sideways on their own. Hovering or dragging holds them
+/// still; with reduced motion they stay put and scroll by hand.
+class _SongRiver extends StatefulWidget {
+  final List<Data> items;
+  final Widget Function(Data) badge;
+  final void Function(int index) onPlay;
+  const _SongRiver({
+    required this.items,
+    required this.badge,
+    required this.onPlay,
+  });
+  @override
+  State<_SongRiver> createState() => _SongRiverState();
+}
+
+class _SongRiverState extends State<_SongRiver>
+    with SingleTickerProviderStateMixin {
+  final scroll = ScrollController();
+  late final ticker = createTicker(_drift);
+  Duration last = Duration.zero;
+  bool held = false;
+  static const tile = 236.0, gap = 10.0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    if (still && ticker.isActive) ticker.stop();
+    if (!still && !ticker.isActive) {
+      last = Duration.zero;
+      ticker.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    ticker.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _drift(Duration now) {
+    final dt = last == Duration.zero ? 0.0 : (now - last).inMicroseconds / 1e6;
+    last = now;
+    if (held || !scroll.hasClients || dt <= 0 || dt > .25) return;
+    // The list is drawn twice, so jumping back one copy is seamless.
+    final loop = widget.items.length * (tile + gap);
+    var next = scroll.offset + 28 * dt;
+    if (next >= loop) next -= loop;
+    scroll.jumpTo(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final items = widget.items;
+    return MouseRegion(
+      onEnter: (_) => held = true,
+      onExit: (_) => held = false,
+      child: Listener(
+        onPointerDown: (_) => held = true,
+        onPointerUp: (_) => held = false,
+        onPointerCancel: (_) => held = false,
+        child: SizedBox(
+          height: 72,
+          child: ShaderMask(
+            // Soft edges, so songs drift in and out rather than clip.
+            shaderCallback: (r) => const LinearGradient(
+              colors: [
+                Colors.transparent,
+                Colors.white,
+                Colors.white,
+                Colors.transparent,
+              ],
+              stops: [0, .04, .96, 1],
+            ).createShader(r),
+            blendMode: BlendMode.dstIn,
+            child: ListView.builder(
+              controller: scroll,
+              scrollDirection: Axis.horizontal,
+              itemCount: items.length * 2,
+              itemExtent: tile + gap,
+              itemBuilder: (context, n) {
+                final i = n % items.length;
+                final t = items[i];
+                return Padding(
+                  padding: const EdgeInsets.only(right: gap),
+                  child: Material(
+                    color: scheme.onSurface.withValues(alpha: .06),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.tile),
+                      side: BorderSide(
+                        color: scheme.onSurface.withValues(alpha: .07),
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => widget.onPlay(i),
+                      child: Row(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: SizedBox.square(
+                              dimension: 56,
+                              child: TrackArtwork(t, radius: AppRadius.artwork),
+                            ),
+                          ),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 10),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 2,
+                                children: [
+                                  Text(
+                                    '${t['title']}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.bodyStrong,
+                                  ),
+                                  Text(
+                                    '${t['artist']}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.caption.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  widget.badge(t),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

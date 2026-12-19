@@ -22,12 +22,13 @@ Future<Data> getData(Uri uri, {Map<String, String> headers = const {}}) async {
   }
 }
 
-Future<List<Data>> discover(String term) async {
+Future<List<Data>> discover(String term, {String? cc}) async {
   final data = await getData(
     Uri.https('itunes.apple.com', '/search', {
       'term': term,
       'entity': 'song',
       'limit': '40',
+      'country': ?cc,
     }),
   );
   return [
