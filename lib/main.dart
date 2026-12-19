@@ -39,6 +39,8 @@ import 'listenbrainz.dart';
 import 'listening_context.dart';
 import 'android_audio.dart';
 import 'spotify_auth.dart';
+import 'google_auth.dart';
+import 'youtube_data.dart';
 import 'playback_links.dart';
 import 'brand.dart';
 import 'music_phone_nav.dart';
@@ -152,6 +154,9 @@ class _HomeState extends State<Home> {
   }
 
   bool spotifyLinked = false;
+  bool googleLinked = false;
+  String googleName = '';
+  List<(String, List<Data>)> ytPlaylists = const [];
   bool aiReady = false;
   double? aiProgress;
   // Songs found by meaning for the current search text.

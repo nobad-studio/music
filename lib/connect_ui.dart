@@ -434,3 +434,338 @@ extension _ConnectUi on _HomeState {
     ),
   );
 }
+
+extension _GoogleUi on _HomeState {
+  static const red = Color(0xffff3d3d);
+
+  /// Guided Google setup: the Cloud console steps and the Client ID and
+  /// secret of a Desktop app client. Returns (id, secret).
+  Future<(String, String)?> googleSetup() async {
+    final id = TextEditingController(), secret = TextEditingController();
+    final result = await showDialog<(String, String)>(
+      context: context,
+      builder: (c) {
+        final scheme = Theme.of(c).colorScheme;
+        Widget step(int n, String title, Widget? body) => Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 13,
+                backgroundColor: red,
+                child: Text(
+                  '$n',
+                  style: AppType.caption.copyWith(
+                    color: Colors.black,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppType.bodyStrong),
+                    if (body != null) ...[const SizedBox(height: 6), body],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+        Widget link(String label, Uri uri) => Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => open(uri),
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: Text(label),
+          ),
+        );
+        void submit() => Navigator.pop(c, (id.text.trim(), secret.text.trim()));
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.smart_display_rounded, color: red),
+              SizedBox(width: 10),
+              Text('Sign in with Google'),
+            ],
+          ),
+          content: SizedBox(
+            width: 500,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Your liked music and playlists on YouTube and YouTube Music come into $musicName. It only reads; nothing changes on YouTube.',
+                    style: AppType.body.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  step(
+                    1,
+                    'Turn on YouTube Data API v3 in a Google Cloud project',
+                    link(
+                      'Open API library',
+                      Uri.https(
+                        'console.cloud.google.com',
+                        '/apis/library/youtube.googleapis.com',
+                      ),
+                    ),
+                  ),
+                  step(
+                    2,
+                    'Set up the OAuth consent screen and add your Google account as a test user',
+                    link(
+                      'Open consent screen',
+                      Uri.https('console.cloud.google.com', '/auth/audience'),
+                    ),
+                  ),
+                  step(
+                    3,
+                    'Create an OAuth client of type Desktop app',
+                    link(
+                      'Open clients',
+                      Uri.https('console.cloud.google.com', '/auth/clients'),
+                    ),
+                  ),
+                  step(
+                    4,
+                    'Paste its Client ID and Client secret',
+                    Column(
+                      spacing: 8,
+                      children: [
+                        TextField(
+                          controller: id,
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            hintText: '…apps.googleusercontent.com',
+                            prefixIcon: Icon(Icons.badge_outlined, size: 18),
+                          ),
+                        ),
+                        TextField(
+                          controller: secret,
+                          obscureText: true,
+                          decoration: const InputDecoration(
+                            hintText: 'Client secret',
+                            prefixIcon: Icon(Icons.key_rounded, size: 18),
+                          ),
+                          onSubmitted: (_) => submit(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    'Desktop clients need no redirect URI. Both values stay encrypted on this device.',
+                    style: AppType.caption.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: submit, child: const Text('Sign in')),
+          ],
+        );
+      },
+    );
+    id.dispose();
+    secret.dispose();
+    return result;
+  }
+
+  Future<void> connectGoogle() async {
+    final setup = await googleSetup();
+    if (!mounted || setup == null) return;
+    final (client, secret) = setup;
+    if (!googleClientIdValid(client)) {
+      message('That Client ID should end in .apps.googleusercontent.com');
+      return;
+    }
+    try {
+      message('Finish signing in with Google in your browser…');
+      final tokens = await authorizeGoogle(client, secret);
+      final token = tokens['access_token'] as String;
+      final name = await youtubeName(token).catchError((Object _) => null);
+      await Vault.write(
+        'googleSession',
+        jsonEncode({
+          ...tokens,
+          'client': client,
+          'secret': secret,
+          'expiresAt':
+              DateTime.now().millisecondsSinceEpoch +
+              (tokens['expires_in'] as int) * 1000,
+        }),
+      );
+      if (!mounted) return;
+      redraw(() {
+        googleLinked = true;
+        googleName = name ?? '';
+      });
+      message('YouTube connected. Syncing your liked music and playlists…');
+      final n = await syncYouTube();
+      if (mounted) message('$n songs synced from YouTube');
+    } on TimeoutException {
+      if (mounted) message('Google sign-in timed out. Try again.');
+    } catch (e) {
+      if (mounted) {
+        message(
+          'Google sign-in failed. Check the Client ID and secret, that the client is a Desktop app, and that you are a test user. ($e)',
+        );
+      }
+    }
+  }
+
+  /// A Google access token when signed in, refreshed when needed; never
+  /// asks.
+  Future<String?> googleAccess() async {
+    try {
+      final stored = await Vault.read('googleSession');
+      if (stored == null || stored.isEmpty) return null;
+      final session = jsonDecode(stored) as Data;
+      if ((session['expiresAt'] as int) >
+          DateTime.now().millisecondsSinceEpoch + 60000) {
+        return session['access_token'];
+      }
+      final refresh = session['refresh_token'];
+      if (refresh is! String) return null;
+      final next = await refreshGoogle(
+        session['client'],
+        '${session['secret'] ?? ''}',
+        refresh,
+      );
+      await Vault.write(
+        'googleSession',
+        jsonEncode({
+          ...session,
+          ...next,
+          'expiresAt':
+              DateTime.now().millisecondsSinceEpoch +
+              (next['expires_in'] as int) * 1000,
+        }),
+      );
+      return next['access_token'];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Pulls liked music and playlists from YouTube. Returns how many songs
+  /// came in, 0 when not signed in.
+  Future<int> syncYouTube() async {
+    if (!online) return 0;
+    final signedIn = (await Vault.read('googleSession'))?.isNotEmpty == true;
+    final token = signedIn ? await googleAccess() : null;
+    if (mounted) redraw(() => googleLinked = signedIn);
+    if (token == null) return 0;
+    final got = await Future.wait([
+      youtubeLikedMusic(token).catchError((Object _) => <Data>[]),
+      youtubePlaylists(token)
+          .catchError((Object _) => <(String, List<Data>)>[]),
+      youtubeName(token).catchError((Object _) => null),
+    ]);
+    if (!mounted) return 0;
+    final liked = got[0] as List<Data>;
+    final lists = got[1] as List<(String, List<Data>)>;
+    final name = got[2] as String?;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final batch = Agent();
+    for (final (_, songs) in lists) {
+      for (final t in songs) {
+        batch.history[id(t)] = {...t, 'count': 2, 'date': now};
+      }
+    }
+    batch.sites.add('youtube.com');
+    change(() {
+      a.merge(batch);
+      for (final t in liked) {
+        a.votes.putIfAbsent(id(t), () => {...t, 'like': true});
+      }
+    }, imported: true);
+    feeds['youtube:liked'] = Future.value(liked);
+    redraw(() {
+      ytPlaylists = lists;
+      if (name != null) googleName = name;
+    });
+    db?.put('youtubeSynced', '$now');
+    return liked.length + batch.history.length;
+  }
+
+  Future<void> disconnectGoogle() async {
+    if (!await confirm(
+      'Disconnect YouTube?',
+      'Signs this device out and revokes access at Google. Songs already synced stay in your library.',
+    )) {
+      return;
+    }
+    try {
+      final stored = await Vault.read('googleSession');
+      if (stored != null && stored.isNotEmpty) {
+        final s = jsonDecode(stored) as Data;
+        await revokeGoogle('${s['refresh_token'] ?? s['access_token']}')
+            .catchError((Object _) {});
+      }
+    } catch (_) {}
+    await Vault.write('googleSession', '');
+    feeds.remove('youtube:liked');
+    redraw(() {
+      googleLinked = false;
+      googleName = '';
+      ytPlaylists = const [];
+    });
+    message('YouTube disconnected');
+  }
+
+  /// The YouTube account card on Connections.
+  Widget youtubeAccountCard() => serviceCard(
+    color: red,
+    icon: Icons.smart_display_rounded,
+    title: googleLinked
+        ? (googleName.isEmpty ? 'YouTube connected' : 'YouTube · $googleName')
+        : 'Connect YouTube',
+    body: googleLinked
+        ? 'Liked music and playlists from YouTube and YouTube Music sync on start, every 30 minutes and when you press F5.'
+        : 'Sign in with Google to bring in your liked music and playlists from YouTube and YouTube Music. Read-only.',
+    actions: [
+      if (!googleLinked)
+        _cardButton('Sign in', red, busy ? null : () => task(connectGoogle))
+      else ...[
+        _cardButton('Sync now', red, busy ? null : () => refreshData()),
+        TextButton(
+          onPressed: disconnectGoogle,
+          child: const Text('Disconnect'),
+        ),
+      ],
+    ],
+  );
+
+  /// Your YouTube likes and playlists as Home shelves.
+  List<Widget> youtubeShelves() {
+    if (!googleLinked) return const [];
+    return [
+      if (feeds['youtube:liked'] case final liked?)
+        feedShelf(
+          'Liked on YouTube',
+          liked,
+          subtitle: 'Music you liked on YouTube and YouTube Music',
+        ),
+      for (final (name, songs) in ytPlaylists.take(6))
+        feedShelf(
+          name,
+          feed('youtube:pl:$name:${songs.length}', () async => songs),
+          subtitle: 'Your YouTube playlist',
+        ),
+    ];
+  }
+}

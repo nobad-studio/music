@@ -789,6 +789,7 @@ extension _Islands on _HomeState {
             pitch: 'Make Home yours: your top tracks and liked songs shape every mix here.',
           ),
         if (online) songRiver(),
+        ...youtubeShelves(),
         ...discoverShelves(),
         // With listening history the card offers a personal Smart dig.
         if (a.plan().isNotEmpty) hero(wide),

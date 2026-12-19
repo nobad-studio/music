@@ -191,6 +191,7 @@ extension _Shell on _HomeState {
         ),
       ),
       spotifyCard(),
+      youtubeAccountCard(),
       aiCard(),
       const SizedBox(height: 18),
       Text('Keys', style: AppType.title),

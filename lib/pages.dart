@@ -714,9 +714,15 @@ extension _Pages on _HomeState {
       (
         Icons.smart_display_rounded,
         const Color(0xffff3d3d),
-        'YouTube & YouTube Music',
-        'Google Takeout watch history (JSON)',
-        busy ? null : importFiles,
+        googleLinked ? 'YouTube · synced' : 'YouTube & YouTube Music',
+        googleLinked
+            ? 'Liked music and playlists sync automatically'
+            : 'Sign in with Google, or import a Takeout watch history',
+        busy
+            ? null
+            : googleLinked
+            ? () => refreshData()
+            : () => task(connectGoogle),
       ),
       (
         Icons.public_rounded,

@@ -315,11 +315,12 @@ extension _DiscoverUi on _HomeState {
   Future<void> refreshData({bool quiet = false}) async {
     redraw(feeds.clear);
     unawaited(scanExports());
-    final synced = await syncSpotify();
+    final counts = await Future.wait([syncSpotify(), syncYouTube()]);
+    final synced = counts[0] + counts[1];
     if (!quiet && mounted) {
       message(
         synced > 0
-            ? 'Refreshed. $synced songs updated from Spotify.'
+            ? 'Refreshed. $synced songs updated from your accounts.'
             : 'Refreshed charts, releases and news.',
       );
     }

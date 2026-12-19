@@ -13,7 +13,7 @@ class Vault {
     'gateway': 'Personal gateway token',
     'llm': 'Cloud model API key',
   };
-  static const internal = {'spotifySession'};
+  static const internal = {'spotifySession', 'googleSession'};
   static Future<File> file(String key) async {
     if (!labels.containsKey(key) && !internal.contains(key)) {
       throw ArgumentError();
