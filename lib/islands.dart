@@ -1808,8 +1808,11 @@ extension _Islands on _HomeState {
       final tools = Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          if (yt || t['stream'] != null || t['path'] is! String) ...[
+            playBadge(t, compact: true),
+            const SizedBox(width: 4),
+          ],
           if (preview) ...[
-            const PreviewBadge(),
             if (YouTubeBox.supported && t['ytBlocked'] != true)
               IconButton(
                 tooltip: 'Play the full song with YouTube',

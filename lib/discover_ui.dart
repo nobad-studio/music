@@ -17,7 +17,13 @@ class _HoverCard extends StatefulWidget {
   final Data track;
   final VoidCallback onPlay;
   final String? badge;
-  const _HoverCard({required this.track, required this.onPlay, this.badge});
+  final Widget? playWay;
+  const _HoverCard({
+    required this.track,
+    required this.onPlay,
+    this.badge,
+    this.playWay,
+  });
   @override
   State<_HoverCard> createState() => _HoverCardState();
 }
@@ -98,6 +104,12 @@ class _HoverCardState extends State<_HoverCard> {
                                   ),
                                 ),
                               ),
+                            ),
+                          if (widget.playWay != null)
+                            Positioned(
+                              right: 8,
+                              top: 8,
+                              child: widget.playWay!,
                             ),
                           Positioned(
                             right: 8,
@@ -535,9 +547,8 @@ extension _DiscoverUi on _HomeState {
                         track: items[i],
                         badge: ranked && items[i]['rank'] != null
                             ? '#${items[i]['rank']}'
-                            : items[i]['stream'] != null
-                            ? 'Full track'
                             : null,
+                        playWay: playBadge(items[i], solid: true),
                         onPlay: () => playHere(items[i], items, i),
                       ),
                     ),

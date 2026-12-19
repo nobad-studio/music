@@ -341,7 +341,11 @@ class _HomeState extends State<Home> {
       if (!Platform.environment.containsKey('FLUTTER_TEST')) {
         // The on-device model starts in the background if it is installed.
         Brain.instance.load().then((ok) {
-          if (mounted && ok) setState(() => aiReady = true);
+          if (!mounted || !ok) return;
+          setState(() => aiReady = true);
+          // With the model installed, the assistant uses it unless you
+          // picked Cloud or Rules yourself.
+          if (db?.get('modelChosen') != 'true') db?.put('model', 'On device');
         }, onError: (_) {});
       }
       if (online) {
@@ -581,11 +585,19 @@ class _HomeState extends State<Home> {
     }
   });
   void conductor() => task(() async {
-    final text = await field('Ask $musicName · search, play, DJ, taste, why');
+    final text = await askBox();
     if (text == null || text.isEmpty) return;
     final command = await routeCommand(text, db?.get('model') ?? 'Rules');
     if (!mounted) return;
-    final arg = command['query'] as String;
+    var arg = command['query'] as String;
+    // "Songs like this one" means the song that is playing now.
+    final current = ytTrack ?? studio.currentState?.now;
+    if (command['tool'] == 'find_similar' &&
+        current != null &&
+        (arg.isEmpty ||
+            RegExp(r'\b(this|playing|current|now)\b').hasMatch(arg))) {
+      arg = '${current['artist']}';
+    }
     switch (command['tool']) {
       case 'search_music':
       case 'find_similar':
@@ -1160,8 +1172,6 @@ class _HomeState extends State<Home> {
       if (t['album'] != null && wide && !numbered) t['album'],
       if (t['arm'] != null) t['arm'],
       if (t['count'] != null) "${t['count']} plays",
-      if (t['source'] != null && t['path'] is! String)
-        t['stream'] != null ? '${t['source']} full track' : '${t['source']}',
     ].join('  ·  ');
     final playing = studio.currentState?.now;
     final isNow = playing != null && id(playing) == k;
@@ -1215,10 +1225,8 @@ class _HomeState extends State<Home> {
                   ),
                   Row(
                     children: [
-                      if (previewOnly(t)) ...[
-                        const PreviewBadge(),
-                        const SizedBox(width: 6),
-                      ],
+                      playBadge(t, compact: !wide || numbered),
+                      const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           detail,
@@ -1785,7 +1793,10 @@ class _HomeState extends State<Home> {
               ChoiceChip(
                 label: Text(model),
                 selected: (db?.get('model') ?? 'Rules') == model,
-                onSelected: (_) => setState(() => db?.put('model', model)),
+                onSelected: (_) => setState(() {
+                  db?.put('model', model);
+                  db?.put('modelChosen', 'true');
+                }),
               ),
           ],
         ),
@@ -1817,30 +1828,8 @@ class _HomeState extends State<Home> {
       if (page == 6) settingsPage(),
       if (page == 7) connectionsPage(),
       if (page == 3) ...[
-        panel(
-          'Browser history',
-          'Import a local Chrome or Edge history database copy to discover music-related visits.',
-          [
-            OutlinedButton(
-              onPressed: busy ? null : browser,
-              child: const Text('Import Chrome / Edge SQLite copy'),
-            ),
-          ],
-        ),
-        panel(
-          'Local history',
-          '${a.history.length} songs · ${a.votes.length} ratings\nImport Spotify streaming history, YouTube Takeout, Chrome history or artist/title JSON. Files stay on this device.',
-          [
-            FilledButton(
-              onPressed: busy ? null : importFiles,
-              child: const Text('Import JSON'),
-            ),
-            OutlinedButton(
-              onPressed: busy ? null : importListenBrainz,
-              child: const Text('Import from ListenBrainz'),
-            ),
-          ],
-        ),
+        sourcesGrid(wide),
+        groupLabel('Details & privacy'),
         panel(
           'Account clues',
           '${a.sites.isEmpty ? 'No music services found yet.' : a.sites.join(' · ')}\nVisits suggest services you use. They cannot prove registration or its date.',

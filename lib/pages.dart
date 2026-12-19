@@ -236,6 +236,8 @@ extension _Pages on _HomeState {
                   ),
                   child: Text('Song', style: AppType.caption),
                 ),
+                const SizedBox(width: 6),
+                playBadge(top),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -284,13 +286,21 @@ extension _Pages on _HomeState {
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodyStrong,
                         ),
-                        Text(
-                          t['artist'],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppType.caption.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                        Row(
+                          children: [
+                            playBadge(t),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                t['artist'],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppType.caption.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -660,5 +670,294 @@ extension _Pages on _HomeState {
         ],
       ),
     );
+  }
+
+  /// Every way to bring listening in, as one grid of tiles.
+  Widget sourcesGrid(bool wide) {
+    final scheme = Theme.of(context).colorScheme;
+    final tiles = [
+      (
+        Icons.graphic_eq_rounded,
+        const Color(0xff1db954),
+        spotifyLinked ? 'Spotify · synced' : 'Spotify',
+        spotifyLinked
+            ? 'Top, recent and liked songs sync automatically'
+            : 'Connect your account, or import a streaming history JSON',
+        spotifyLinked ? () => refreshData() : () => task(connectSpotify),
+      ),
+      (
+        Icons.smart_display_rounded,
+        const Color(0xffff3d3d),
+        'YouTube & YouTube Music',
+        'Google Takeout watch history (JSON)',
+        busy ? null : importFiles,
+      ),
+      (
+        Icons.public_rounded,
+        const Color(0xff4f8cff),
+        'Chrome or Edge',
+        'Music sites from a copy of your browser history',
+        busy ? null : browser,
+      ),
+      (
+        Icons.radio_rounded,
+        const Color(0xffeb743b),
+        'ListenBrainz',
+        'Your public listens by username',
+        busy ? null : importListenBrainz,
+      ),
+      (
+        Icons.folder_open_rounded,
+        const Color(0xffa78bfa),
+        foundExports.isEmpty
+            ? 'Files on this PC'
+            : '${foundExports.length} exports found',
+        foundExports.isEmpty
+            ? 'Look in Downloads, Documents and Desktop'
+            : 'Ready to import from this PC',
+        foundExports.isEmpty
+            ? () => task(() async {
+                await scanExports();
+                if (foundExports.isEmpty) {
+                  message('No history exports found on this PC.');
+                }
+              })
+            : importFound,
+      ),
+      (
+        Icons.library_add_rounded,
+        AppPalette.brandOrange,
+        'Audio files',
+        'Add songs from this device to the DJ',
+        () {
+          go(4);
+          studio.currentState?.files();
+        },
+      ),
+    ];
+    final columns = wide ? 3 : 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Bring your music in',
+          style: AppType.display.copyWith(
+            fontSize: 30,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -1,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${a.history.length} songs heard · ${a.votes.length} ratings · everything stays on this device',
+          style: AppType.body.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 18),
+        LayoutBuilder(
+          builder: (context, box) {
+            final w = (box.maxWidth - 12 * (columns - 1)) / columns;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                for (final (icon, color, title, body, onTap) in tiles)
+                  SizedBox(
+                    width: w,
+                    child: _Press(
+                      radius: AppRadius.sheet,
+                      semantics: title,
+                      onTap: onTap,
+                      child: Ink(
+                        height: 132,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.sheet),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              color.withValues(alpha: .22),
+                              color.withValues(alpha: .04),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: color.withValues(alpha: .3),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: color,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(icon, size: 20, color: Colors.black),
+                            ),
+                            const Spacer(),
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.bodyStrong.copyWith(fontSize: 16),
+                            ),
+                            Text(
+                              body,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.caption.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  /// The Ask box: a glass command bar with ideas you can tap.
+  Future<String?> askBox() async {
+    final input = TextEditingController();
+    final onDevice = aiReady && (db?.get('model') ?? 'Rules') == 'On device';
+    const ideas = [
+      'Play something for a rainy night',
+      'Songs like the one playing',
+      'Start a party mix',
+      'Music to help me focus',
+      'What is my music taste?',
+      'Show the lyrics',
+    ];
+    final result = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: Colors.black.withValues(alpha: .45),
+      transitionDuration: _ms(context, 220),
+      transitionBuilder: (context, anim, _, child) => FadeTransition(
+        opacity: anim,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, -.04),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+          child: child,
+        ),
+      ),
+      pageBuilder: (c, _, _) {
+        final scheme = Theme.of(c).colorScheme;
+        return SafeArea(
+          child: Align(
+            alignment: const Alignment(0, -.55),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Glass(
+                    radius: AppRadius.sheet,
+                    tint: AppPalette.smoke,
+                    opacity: .86,
+                    clear: true,
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.auto_awesome_rounded,
+                              color: AppPalette.brandOrange,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Ask $musicName',
+                              style: AppType.title.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                color: Colors.white.withValues(alpha: .08),
+                              ),
+                              child: Text(
+                                onDevice
+                                    ? 'On-device AI'
+                                    : (db?.get('model') ?? 'Rules') == 'Cloud'
+                                    ? 'Cloud'
+                                    : 'Keywords',
+                                style: AppType.caption,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: input,
+                          autofocus: true,
+                          style: AppType.title,
+                          decoration: InputDecoration(
+                            hintText: 'Play, find, explain, start a mix…',
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: IconButton(
+                              tooltip: 'Ask',
+                              onPressed: () => Navigator.pop(c, input.text),
+                              icon: const Icon(
+                                Icons.arrow_upward_rounded,
+                                color: AppPalette.brandOrange,
+                              ),
+                            ),
+                          ),
+                          onSubmitted: (v) => Navigator.pop(c, v),
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final idea in ideas)
+                              ActionChip(
+                                label: Text(idea),
+                                onPressed: () => Navigator.pop(c, idea),
+                              ),
+                          ],
+                        ),
+                        if (!aiReady) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            'Tip: turn on On-device AI in Connections so this understands what you mean, not just keywords.',
+                            style: AppType.caption.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    input.dispose();
+    return result?.trim();
   }
 }

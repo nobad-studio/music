@@ -40,6 +40,13 @@ class MusicPhoneNav extends StatelessWidget {
       active: Icons.search_rounded,
     ),
     (
+      key: '8',
+      page: 8,
+      label: 'Discover',
+      icon: Icons.explore_outlined,
+      active: Icons.explore_rounded,
+    ),
+    (
       key: '1',
       page: 1,
       label: 'Library',
@@ -117,7 +124,8 @@ class MusicPhoneNav extends StatelessWidget {
                 builder: (context, limits) {
                   const tapWidth = 48.0;
                   const gap = 4.0;
-                  const minimum = tapWidth * 4 + gap * 3;
+                  final minimum =
+                      tapWidth * _items.length + gap * (_items.length - 1);
                   final width = limits.hasBoundedWidth
                       ? math.max(limits.maxWidth, minimum)
                       : 320.0;

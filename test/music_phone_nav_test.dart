@@ -104,7 +104,7 @@ void main() {
       await t.pump();
     }
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(hits, [1]);
+    expect(hits, [8]); // Home, Search, Discover
   });
 
   testWidgets(

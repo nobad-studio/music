@@ -652,28 +652,62 @@ class _AuraState extends State<Aura> {
   }
 }
 
-/// A small pill marking a song that plays only as a 30-second preview.
-class PreviewBadge extends StatelessWidget {
-  const PreviewBadge({super.key});
+/// A small pill saying how a song plays here: Full track, YouTube,
+/// Preview, On this device or Album.
+class PlayBadge extends StatelessWidget {
+  final String label;
+  final Color color;
+  final IconData? icon;
+  final bool solid, compact;
+  const PlayBadge(
+    this.label,
+    this.color, {
+    this.icon,
+    this.solid = false,
+    this.compact = false,
+    super.key,
+  });
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'Plays a 30-second preview',
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white.withValues(alpha: .28)),
-        color: Colors.white.withValues(alpha: .08),
-      ),
-      child: const Text(
-        'Preview',
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          letterSpacing: .2,
-          height: 1.3,
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => compact
+      ? Tooltip(
+          message: label,
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              color: color.withValues(alpha: .16),
+              border: Border.all(color: color.withValues(alpha: .5)),
+            ),
+            child: Icon(icon ?? Icons.circle, size: 11, color: color),
+          ),
+        )
+      : Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            color: solid
+                ? Colors.black.withValues(alpha: .66)
+                : color.withValues(alpha: .14),
+            border: Border.all(color: color.withValues(alpha: .5)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 11, color: color),
+                const SizedBox(width: 3),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .2,
+                  height: 1.3,
+                  color: Color.lerp(color, Colors.white, .45),
+                ),
+              ),
+            ],
+          ),
+        );
 }

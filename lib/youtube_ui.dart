@@ -10,6 +10,53 @@ extension _YouTubeUi on _HomeState {
       t['stream'] == null &&
       (!fullSongs || t['ytBlocked'] == true);
 
+  /// How [t] plays in this app, as a small label.
+  PlayBadge playBadge(Data t, {bool solid = false, bool compact = false}) {
+    if (t['kind'] == 'album') {
+      return PlayBadge(
+        'Album',
+        AppPalette.bone,
+        icon: Icons.album_rounded,
+        solid: solid,
+        compact: compact,
+      );
+    }
+    if (t['path'] is String) {
+      return PlayBadge(
+        'On this device',
+        const Color(0xffa78bfa),
+        icon: Icons.download_done_rounded,
+        solid: solid,
+        compact: compact,
+      );
+    }
+    if (t['stream'] != null) {
+      return PlayBadge(
+        'Full track',
+        const Color(0xff34d399),
+        icon: Icons.graphic_eq_rounded,
+        solid: solid,
+        compact: compact,
+      );
+    }
+    if (!previewOnly(t)) {
+      return PlayBadge(
+        'YouTube',
+        const Color(0xffff4d4d),
+        icon: Icons.play_arrow_rounded,
+        solid: solid,
+        compact: compact,
+      );
+    }
+    return PlayBadge(
+      'Preview',
+      const Color(0xffb0b0b0),
+      icon: Icons.timer_outlined,
+      solid: solid,
+      compact: compact,
+    );
+  }
+
   /// Videos for [t] that may play here, best first: from your history, the
   /// API key (embeddable only), or the public search page.
   Future<List<String>> videosFor(Data t) async {

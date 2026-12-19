@@ -93,8 +93,15 @@ class YouTubeBoxState extends State<YouTubeBox> {
     _start();
   }
 
+  static Future<void>? _environment;
+
   Future<void> _start() async {
     try {
+      // Let the embedded player start the song without an extra click.
+      _environment ??= WebviewController.initializeEnvironment(
+        additionalArguments: '--autoplay-policy=no-user-gesture-required',
+      ).catchError((Object _) {});
+      await _environment;
       await controller.initialize();
       await controller.setBackgroundColor(Colors.black);
       await controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
