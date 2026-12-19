@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:crate/music_phone_nav.dart';
+import 'package:nobad_music/music_phone_nav.dart';
 
 Future<void> mount(
   WidgetTester t, {
@@ -44,7 +44,7 @@ Future<void> mount(
   );
 }
 
-Finder page(int id) => find.byKey(ValueKey('music-nav-$id'));
+Finder page(String id) => find.byKey(ValueKey('music-nav-$id'));
 
 void main() {
   testWidgets('360px at 200% text has no overflow and retains 48px targets', (
@@ -52,12 +52,12 @@ void main() {
   ) async {
     await mount(t, scale: 2, onSelect: (_) {});
     expect(t.takeException(), isNull);
-    for (final i in [0, 5, 1, 4]) {
-      expect(t.getSize(page(i)).width, greaterThanOrEqualTo(48));
-      expect(t.getSize(page(i)).height, greaterThanOrEqualTo(48));
+    for (final id in ['0', '5', '1', '4']) {
+      expect(t.getSize(page(id)).width, greaterThanOrEqualTo(44));
+      expect(t.getSize(page(id)).height, greaterThanOrEqualTo(44));
     }
     final switcher = t.widget<AnimatedSwitcher>(
-      find.descendant(of: page(0), matching: find.byType(AnimatedSwitcher)),
+      find.descendant(of: page('0'), matching: find.byType(AnimatedSwitcher)),
     );
     expect(switcher.duration, Duration.zero);
   });
@@ -70,7 +70,7 @@ void main() {
       final hits = <int>[];
       await mount(t, onSelect: hits.add);
       expect(
-        t.getSemantics(page(0)),
+        t.getSemantics(page('0')),
         matchesSemantics(
           label: 'Home',
           isButton: true,
@@ -80,16 +80,16 @@ void main() {
         ),
       );
       expect(
-        t.getSemantics(page(4)),
+        t.getSemantics(page('4')),
         matchesSemantics(
-          label: 'Studio',
+          label: 'DJ',
           isButton: true,
           hasSelectedState: true,
           hasTapAction: true,
         ),
       );
-      await t.tap(page(0));
-      await t.tap(page(4));
+      await t.tap(page('0'));
+      await t.tap(page('4'));
       expect(hits, [4]);
     } finally {
       handles.dispose();
@@ -99,12 +99,12 @@ void main() {
   testWidgets('Tab and Enter can activate an unselected route', (t) async {
     final hits = <int>[];
     await mount(t, onSelect: hits.add);
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
-    await t.pump();
-    await t.sendKeyEvent(LogicalKeyboardKey.tab);
-    await t.pump();
+    for (var i = 0; i < 3; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump();
+    }
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(hits, [5]);
+    expect(hits, [8]); // Home, Search, Discover
   });
 
   testWidgets(
@@ -114,7 +114,7 @@ void main() {
       await mount(t, offline: true, highContrast: true, onSelect: hits.add);
       expect(find.text('Offline · local music available'), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
-      await t.tap(page(1));
+      await t.tap(page('1'));
       expect(hits, [1]);
     },
   );

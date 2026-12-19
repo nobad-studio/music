@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:top="18dp" android:bottom="18dp" android:left="18dp" android:right="18dp">
+    <item android:top="24dp" android:bottom="24dp" android:left="24dp" android:right="24dp">
         <bitmap android:src="@drawable/nobad_mark" android:gravity="fill" android:filter="true" />
     </item>
 </layer-list>

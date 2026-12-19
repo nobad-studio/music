@@ -1,5 +1,6 @@
-import 'package:crate/agent.dart';
-import 'package:crate/main.dart';
+import 'package:nobad_music/agent.dart';
+import 'package:nobad_music/main.dart';
+import 'package:nobad_music/design/tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,7 +13,7 @@ void main() {
       tester.view.physicalSize = Size(width, 850);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(Crate(Agent()));
+      await tester.pumpWidget(NobadMusicApp(Agent()));
       await tester.pumpAndSettle();
       final editorial = find.byKey(const ValueKey('browse-start'));
       expect(editorial, findsOneWidget);
@@ -23,7 +24,7 @@ void main() {
       expect(find.byKey(const ValueKey('discover-editorial')), findsNothing);
       expect(
         Theme.of(tester.element(editorial)).colorScheme.surface,
-        const Color(0xff121212),
+        AppPalette.darkSurface0, // Design spec: page #000000, cards #121212.
       );
       final transport = find.byKey(const ValueKey('desktop-transport'));
       if (width >= 720) {
@@ -37,7 +38,8 @@ void main() {
         await tester.tap(idle);
         await tester.pumpAndSettle();
         expect(find.text('Back to music'), findsOneWidget);
-        expect(transport, findsOneWidget);
+        // DJ shows the full player, so the bar steps aside there.
+        expect(transport, findsNothing);
       } else {
         expect(transport, findsNothing);
         expect(find.byKey(const ValueKey('music-nav-1')), findsOneWidget);
@@ -59,14 +61,14 @@ void main() {
         final t = song('Fixture Artist $i', 'Fixture Track $i');
         a.web[id(t)] = t;
       }
-      await tester.pumpWidget(Crate(a));
+      await tester.pumpWidget(NobadMusicApp(a));
       await tester.pumpAndSettle();
       final row = find.byKey(ValueKey(id(a.mix().first))).first;
       expect(row, findsOneWidget);
       expect(tester.getTopLeft(row).dy, lessThan(180));
       expect(
         tester.getSize(row).height,
-        lessThanOrEqualTo(width < 720 ? 52 : 49),
+        lessThanOrEqualTo(56), // Design spec: 56 px rows at default scale.
       );
       expect(tester.takeException(), isNull);
     });
@@ -80,7 +82,7 @@ void main() {
       final a = Agent();
       final t = song('Fixture Artist', 'Distinct Track');
       a.web[id(t)] = t;
-      await tester.pumpWidget(Crate(a));
+      await tester.pumpWidget(NobadMusicApp(a));
       await tester.pumpAndSettle();
       final wide = width >= 720;
       await tester.tap(
@@ -91,7 +93,7 @@ void main() {
       final input = find.byKey(const ValueKey('music-search-field'));
       await tester.enterText(input, 'missing');
       await tester.pumpAndSettle();
-      expect(find.text('No matching tracks'), findsOneWidget);
+      expect(find.text('No matching songs'), findsOneWidget);
       await tester.enterText(input, 'Distinct Track');
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(id(t))), findsOneWidget);

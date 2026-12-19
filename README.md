@@ -8,7 +8,7 @@
 - Use **Import history** for Spotify, YouTube Takeout or browser exports. Like tracks and use **Smart dig** to find more based on your activity.
 - Open **Connections** for optional providers. See [the complete connection guide](docs/Connections.md) for sign-in, API keys and setup instructions.
 
-NOBAD Music saves credentials with Windows DPAPI or Android Keystore. Local history, library metadata and feedback live in the device database. Lookups, model requests and gateway sync use the services you choose. Read the [project structure](docs/Project-structure.md) and [player UX contract](docs/Player-UX-contract.md) for the source layout and interface plan.
+NOBAD Music saves credentials with Windows DPAPI or Android Keystore. Local history, library metadata and feedback live in the device database. Lookups, model requests and gateway sync use the services you choose. Read the [project structure](docs/Project-structure.md) and [design system](docs/Design-system.md) for the source layout and interface plan.
 
 Official wordmarks, icons and their original sources are in the [NOBAD brand folder](assets/brand/).
 

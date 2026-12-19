@@ -77,7 +77,7 @@ Future<Data> authorizeSpotify(String clientId) async {
       'client_id': clientId,
       'response_type': 'code',
       'redirect_uri': callbackUri,
-      'scope': 'user-read-private',
+      'scope': 'user-read-private user-top-read user-read-recently-played user-library-read',
       'state': state,
       'code_challenge_method': 'S256',
       'code_challenge': challenge,

@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Phone-only navigation adapter for the existing NOBAD Music page IDs.
+import 'design/tokens.dart';
+
+/// Phone navigation for the main page IDs; Search also focuses its field.
 class MusicPhoneNav extends StatelessWidget {
   const MusicPhoneNav({
     super.key,
@@ -12,6 +14,7 @@ class MusicPhoneNav extends StatelessWidget {
     this.trackAccent,
     this.frostedOnly = false,
     this.offline = false,
+    this.onSearch,
   });
 
   final int selectedPage;
@@ -19,60 +22,67 @@ class MusicPhoneNav extends StatelessWidget {
   final Color? trackAccent;
   final bool frostedOnly;
   final bool offline;
+  final VoidCallback? onSearch;
 
   static const _items = [
-    (page: 0, label: 'Home', icon: Icons.home_outlined, active: Icons.home),
     (
-      page: 5,
-      label: 'Search',
-      icon: Icons.search_outlined,
-      active: Icons.search,
+      key: '0',
+      page: 0,
+      label: 'Home',
+      icon: Icons.home_outlined,
+      active: Icons.home_rounded,
     ),
     (
+      key: '5',
+      page: 5,
+      label: 'Search',
+      icon: Icons.search_rounded,
+      active: Icons.search_rounded,
+    ),
+    (
+      key: '8',
+      page: 8,
+      label: 'Discover',
+      icon: Icons.explore_outlined,
+      active: Icons.explore_rounded,
+    ),
+    (
+      key: '1',
       page: 1,
-      label: 'Your Library',
+      label: 'Library',
       icon: Icons.library_music_outlined,
       active: Icons.library_music,
     ),
     (
+      key: '4',
       page: 4,
-      label: 'Studio',
-      icon: Icons.graphic_eq,
-      active: Icons.graphic_eq,
+      label: 'DJ',
+      icon: Icons.graphic_eq_rounded,
+      active: Icons.graphic_eq_rounded,
     ),
   ];
-  static const radius = BorderRadius.all(Radius.circular(27));
+  static const radius = BorderRadius.all(Radius.circular(12));
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final contrast = MediaQuery.highContrastOf(context);
     final flat = contrast || frostedOnly;
-    final accent = trackAccent ?? const Color(0xffFF4D00);
+    final accent = colors.primary;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 160);
+        : AppMotion.interaction;
     final base = colors.surface;
-    final fill = Color.alphaBlend(
-      accent.withValues(alpha: .06),
-      base,
-    ).withValues(alpha: flat ? 1 : .96);
+    final fill = contrast ? base : base.withValues(alpha: .66);
     final body = Material(
       color: Colors.transparent,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
           border: Border.all(
-            color: colors.onSurface.withValues(alpha: contrast ? .7 : .18),
+            color: colors.onSurface.withValues(alpha: contrast ? .7 : .1),
           ),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              fill,
-              base.withValues(alpha: flat ? 1 : .91),
-            ],
-          ),
+          color: fill,
         ),
         child: Padding(
           padding: const EdgeInsets.all(6),
@@ -113,7 +123,7 @@ class MusicPhoneNav extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, limits) {
                   const tapWidth = 48.0;
-                  const gap = 3.0;
+                  const gap = 4.0;
                   final minimum =
                       tapWidth * _items.length + gap * (_items.length - 1);
                   final width = limits.hasBoundedWidth
@@ -129,22 +139,27 @@ class MusicPhoneNav extends StatelessWidget {
                         children: [
                           for (var i = 0; i < _items.length; i++) ...[
                             if (i > 0) const SizedBox(width: gap),
-                            SizedBox(
-                              width:
-                                  tapWidth +
-                                  (showLabel
-                                      ? (_items[i].page == selectedPage
-                                            ? extra
-                                            : 0)
-                                      : extra / _items.length),
-                              child: _tile(
-                                _items[i],
-                                colors,
-                                accent,
-                                contrast,
-                                duration,
-                                showLabel,
-                              ),
+                            Builder(
+                              builder: (context) {
+                                final item = _items[i];
+                                final selected = selectedPage == item.page;
+                                return SizedBox(
+                                  width:
+                                      tapWidth +
+                                      (showLabel
+                                          ? (selected ? extra : 0)
+                                          : extra / _items.length),
+                                  child: _tile(
+                                    item,
+                                    colors,
+                                    accent,
+                                    contrast,
+                                    duration,
+                                    showLabel,
+                                    selected,
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ],
@@ -174,7 +189,10 @@ class MusicPhoneNav extends StatelessWidget {
         child: flat
             ? body
             : BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                filter: ui.ImageFilter.blur(
+                  sigmaX: AppGlass.blur,
+                  sigmaY: AppGlass.blur,
+                ),
                 child: body,
               ),
       ),
@@ -182,21 +200,25 @@ class MusicPhoneNav extends StatelessWidget {
   }
 
   Widget _tile(
-    ({int page, String label, IconData icon, IconData active}) item,
+    ({String key, int page, String label, IconData icon, IconData active}) item,
     ColorScheme colors,
     Color accent,
     bool contrast,
     Duration duration,
     bool showLabel,
+    bool selected,
   ) {
-    final selected = selectedPage == item.page;
     void activate() {
-      if (!selected) onSelect(item.page);
+      if (item.page == 5 && onSearch != null) {
+        onSearch!();
+      } else if (!selected) {
+        onSelect(item.page);
+      }
     }
 
-    final tileR = BorderRadius.circular(21);
+    final tileR = BorderRadius.circular(8);
     return Semantics(
-      key: ValueKey('music-nav-${item.page}'),
+      key: ValueKey('music-nav-${item.key}'),
       button: true,
       selected: selected,
       label: item.label,
@@ -208,7 +230,7 @@ class MusicPhoneNav extends StatelessWidget {
           child: Material(
             type: MaterialType.transparency,
             child: Ink(
-              height: 51,
+              height: 56,
               decoration: BoxDecoration(
                 color: selected
                     ? Color.alphaBlend(

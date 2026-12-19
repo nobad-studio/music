@@ -67,16 +67,17 @@ class Agent {
         if (u == null) continue;
         final host = u.host.replaceFirst(RegExp(r'^www\.'), '');
         if (!{
-          'youtube.com',
-          'music.youtube.com',
-          'm.youtube.com',
-          'open.spotify.com',
-          'soundcloud.com',
-          'music.apple.com',
-          'bandcamp.com',
-          'jiosaavn.com',
-          'music.amazon.com',
-        }.contains(host)) {
+              'youtube.com',
+              'music.youtube.com',
+              'm.youtube.com',
+              'open.spotify.com',
+              'soundcloud.com',
+              'music.apple.com',
+              'bandcamp.com',
+              'jiosaavn.com',
+              'music.amazon.com',
+            }.contains(host) &&
+            !host.endsWith('.bandcamp.com')) {
           continue;
         }
         sites.add(host);
@@ -94,7 +95,7 @@ class Agent {
           if (host != 'music.youtube.com' &&
               !channel.endsWith(' - Topic') &&
               !RegExp(
-                r'official (music video|audio)|lyrics?',
+                r'official (music )?(video|audio)|lyrics?|video song|full (song|video)|visuali[sz]er|\(audio\)',
                 caseSensitive: false,
               ).hasMatch(t)) {
             continue;
@@ -104,7 +105,7 @@ class Agent {
               .replaceFirst(RegExp(r' - YouTube( Music)?$'), '')
               .replaceAll(
                 RegExp(
-                  r'[\[(](official|lyric|audio|music video)[^\])]*[\])]',
+                  r'[\[(](official|lyric|audio|music video|video song|full|visuali[sz]er|hd|4k)[^\])]*[\])]',
                   caseSensitive: false,
                 ),
                 '',
@@ -114,7 +115,11 @@ class Agent {
               ? parts.removeAt(0)
               : channel.replaceFirst(' - Topic', '');
           t = parts.join(' - ');
+        } else if (songPage(host, u.path, t) case (final artist, final title)) {
+          a = artist;
+          t = title;
         } else {
+          // Not a song page: profiles, home pages and searches are ignored.
           continue;
         }
       } else if (r['artistName'] != null ||
@@ -290,4 +295,45 @@ class Agent {
       ..addAll(known)
       ..addAll(fresh);
   }
+}
+
+/// Reads artist and title from a song page's address and tab title on
+/// Apple Music, SoundCloud, Bandcamp and JioSaavn. Null for any other page.
+(String, String)? songPage(String host, String path, String title) {
+  final segs = path.split('/').where((x) => x.isNotEmpty).toList();
+  String tidy(String x) => x.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (host == 'music.apple.com' && segs.contains('song')) {
+    // "Title by Artist on Apple Music" or "Title - Song by Artist - Apple Music"
+    final m = RegExp(
+      r'^(.+?)(?:\s+-\s+Song)?\s+by\s+(.+?)(?:\s+(?:on|-)\s+Apple Music)?$',
+    ).firstMatch(title);
+    return m == null ? null : (tidy(m[2]!), tidy(m[1]!));
+  }
+  if (host == 'soundcloud.com' &&
+      segs.length == 2 &&
+      !const {
+        'discover',
+        'search',
+        'you',
+        'stream',
+        'upload',
+      }.contains(segs[0])) {
+    // "Stream Title by Artist | Listen online for free on SoundCloud"
+    final m = RegExp(r'^(?:Stream\s+)?(.+?)\s+by\s+(.+?)\s*\|')
+        .firstMatch(title);
+    return m == null ? null : (tidy(m[2]!), tidy(m[1]!));
+  }
+  if (host.endsWith('bandcamp.com') && segs.length == 2 && segs[0] == 'track') {
+    // "Title | Artist"
+    final parts = title.split(' | ');
+    return parts.length >= 2 ? (tidy(parts[1]), tidy(parts[0])) : null;
+  }
+  if (host == 'jiosaavn.com' && segs.isNotEmpty && segs[0] == 'song') {
+    // "Title - Song Download from Album @ JioSaavn" carries no artist; the
+    // album stands in so the play is still counted.
+    final m = RegExp(r'^(.+?)\s+-\s+Song Download from (.+?)\s+@')
+        .firstMatch(title);
+    return m == null ? null : (tidy(m[2]!), tidy(m[1]!));
+  }
+  return null;
 }

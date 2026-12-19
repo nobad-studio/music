@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="LaunchTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#101014</item>
-        <item name="android:windowSplashScreenBackground">#101014</item>
+        <item name="android:windowBackground">@color/nobad_startup</item>
+        <item name="android:windowSplashScreenBackground">@color/nobad_startup</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/nobad_splash</item>
-        <item name="android:statusBarColor">#101014</item>
-        <item name="android:navigationBarColor">#101014</item>
+        <item name="android:statusBarColor">@color/nobad_startup</item>
+        <item name="android:navigationBarColor">@color/nobad_startup</item>
     </style>
 </resources>

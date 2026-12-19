@@ -12,14 +12,13 @@ class _Sleeve extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (artworkProvider(track) != null) return LiveCover(track, playing);
-    return ColoredBox(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      child: Center(
-        child: Icon(
-          Icons.music_note_rounded,
-          size: 44,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Image.asset(
+        'assets/stage.png',
+        fit: BoxFit.cover,
+        alignment: const Alignment(.82, 0),
+        excludeFromSemantics: true,
       ),
     );
   }
@@ -55,9 +54,6 @@ class _ListeningRoomState extends State<_ListeningRoom> {
           ),
         );
       }
-      final tint = artworkProvider(track) == null
-          ? const Color(0xffa65e38)
-          : tints[artOf(track)];
       final playing = s.deck?.state.playing == true;
       final size = MediaQuery.sizeOf(context);
       final wide = size.width >= 800 && size.height >= 460;
@@ -132,13 +128,9 @@ class _ListeningRoomState extends State<_ListeningRoom> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: wide
-                        ? 32
-                        : compact
-                        ? 19
-                        : 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -.65,
+                    fontSize: wide ? 24 : 20,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -.35,
                   ),
                 ),
                 Text(
@@ -161,12 +153,12 @@ class _ListeningRoomState extends State<_ListeningRoom> {
           ),
         ],
       );
-      final output = Glass(
-        radius: 25,
-        opacity: .045,
-        blur: 14,
-        tint: tint,
-        padding: EdgeInsets.all(compact ? 6 : 14),
+      final output = Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        padding: EdgeInsets.all(compact ? 8 : 12),
         child: controls,
       );
       final info = Column(
@@ -198,21 +190,10 @@ class _ListeningRoomState extends State<_ListeningRoom> {
         child: Focus(
           autofocus: true,
           child: Material(
-            color: dark(context)
-                ? const Color(0xff101013)
-                : const Color(0xfffaf9f7),
+            color: Theme.of(context).colorScheme.surface,
             child: AnimatedContainer(
-              duration: _motion(context, 600),
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-.7, -.85),
-                  radius: 1.45,
-                  colors: [
-                    tint.withValues(alpha: dark(context) ? .42 : .54),
-                    tint.withValues(alpha: .045),
-                  ],
-                ),
-              ),
+              duration: _motion(context, 220),
+              color: Theme.of(context).colorScheme.surface,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -223,11 +204,11 @@ class _ListeningRoomState extends State<_ListeningRoom> {
                       child: IgnorePointer(
                         child: RepaintBoundary(
                           child: Opacity(
-                            opacity: dark(context) ? .19 : .115,
+                            opacity: dark(context) ? .07 : .04,
                             child: ImageFiltered(
                               imageFilter: ui.ImageFilter.blur(
-                                sigmaX: 38,
-                                sigmaY: 38,
+                                sigmaX: 24,
+                                sigmaY: 24,
                               ),
                               child: Image(
                                 image: ResizeImage.resizeIfNeeded(
@@ -271,8 +252,8 @@ class _ListeningRoomState extends State<_ListeningRoom> {
                                       child: Text(
                                         lyrics ? 'Lyrics' : 'Now playing',
                                         style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
@@ -586,7 +567,7 @@ class _LyricActions extends StatelessWidget {
                   if (s.mounted) s.changed();
                 }
               : null,
-          child: const Text('Find timed lyrics'),
+          child: const Text('LRCLIB ↗'),
         ),
         if (s.lines.any((l) => l.ms >= 0)) ...[
           IconButton(
@@ -625,6 +606,30 @@ class _LyricScrollState extends State<_LyricScroll> {
     super.dispose();
   }
 
+  /// Lines without word timing still fill left to right as they are sung:
+  /// the sweep follows the time until the next line.
+  Widget _sweep(BuildContext context, StudioState s, int i, String text) {
+    final lines = s.lines;
+    final start = lines[i].ms;
+    final end = i + 1 < lines.length && lines[i + 1].ms > start
+        ? lines[i + 1].ms
+        : start + 4000;
+    final t = ((s.position + s.offset - start) / max(1, end - start)).clamp(
+      0.0,
+      1.0,
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return Text(text);
+    final lit = shade(context, 1), dim = shade(context, .5);
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (r) => LinearGradient(
+        colors: [lit, lit, dim, dim],
+        stops: [0, t, (t + .04).clamp(0, 1), 1],
+      ).createShader(r),
+      child: Text(text),
+    );
+  }
+
   void centerCurrent() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !follow || !scroll.hasClients) return;
@@ -652,7 +657,7 @@ class _LyricScrollState extends State<_LyricScroll> {
           if (active >= 0 && follow) centerCurrent();
         }
         final timed = active >= 0;
-        final font = box.maxWidth >= 460 ? 32.0 : 23.0;
+        final font = box.maxWidth >= 460 ? 32.0 : 26.0;
         Widget row(int i) {
           final line = lines[i];
           final highlighted = active == i;
@@ -663,6 +668,20 @@ class _LyricScrollState extends State<_LyricScroll> {
             duration: _motion(context, 260),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
+              // Long-press keeps a line: it is copied to share anywhere.
+              onLongPress: line.text.isEmpty
+                  ? null
+                  : () {
+                      Clipboard.setData(
+                        ClipboardData(
+                          text:
+                              '"${line.text}"\n${s.now?['artist'] ?? ''} – ${s.now?['title'] ?? ''}',
+                        ),
+                      );
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(content: Text('Lyric copied')),
+                      );
+                    },
               onTap: line.ms < 0
                   ? null
                   : () {
@@ -680,9 +699,9 @@ class _LyricScrollState extends State<_LyricScroll> {
                 child: AnimatedDefaultTextStyle(
                   duration: _motion(context, 220),
                   style: Theme.of(context).textTheme.headlineSmall!.copyWith(
-                    fontSize: font,
-                    height: 1.26,
-                    letterSpacing: -.45,
+                    fontSize: highlighted ? font : font * .72,
+                    height: 1.25,
+                    letterSpacing: -.25,
                     fontWeight: FontWeight.w700,
                     color: shade(
                       context,
@@ -690,7 +709,7 @@ class _LyricScrollState extends State<_LyricScroll> {
                           ? 1
                           : MediaQuery.highContrastOf(context)
                           ? .85
-                          : .62,
+                          : .4,
                     ),
                   ),
                   child: highlighted && line.words.isNotEmpty
@@ -708,6 +727,13 @@ class _LyricScrollState extends State<_LyricScroll> {
                                 ),
                             ],
                           ),
+                        )
+                      : highlighted && line.ms >= 0
+                      ? _sweep(
+                          context,
+                          s,
+                          i,
+                          line.text.isEmpty ? '♪' : line.text,
                         )
                       : Text(line.text.isEmpty ? '♪' : line.text),
                 ),
@@ -758,4 +784,12 @@ class _LyricScrollState extends State<_LyricScroll> {
       },
     );
   }
+}
+
+/// Synced lyrics that follow playback; used by the Now playing panel.
+class LyricsPane extends StatelessWidget {
+  final StudioState studio;
+  const LyricsPane(this.studio, {super.key});
+  @override
+  Widget build(BuildContext context) => _LyricScroll(studio);
 }

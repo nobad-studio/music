@@ -69,7 +69,7 @@ Future<void> main() async {
     await s.toggle();
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (s.position < 25000) throw StateError('Seek');
-    s.eq = 'Warm';
+    s.fx.eq = [...SoundFx.presets['Warm']!];
     await s.applySound(s.deck!);
     s.crossfade = 1;
     await s.play(tracks[1], fade: true);

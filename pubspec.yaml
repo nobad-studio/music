@@ -1,5 +1,5 @@
-name: crate
-description: "A new Flutter project."
+name: nobad_music
+description: "NOBAD Music: personal music discovery and local playback for Windows and Android. Software with a point of view."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -45,6 +45,8 @@ dependencies:
   ffi: ^2.2.0
   crypto: ^3.0.8
   audio_service: 0.18.19
+  webview_windows: ^0.4.0
+  onnxruntime: ^1.4.1
 
 dev_dependencies:
   flutter_test:
@@ -68,9 +70,36 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
-    - assets/brand/
+    - assets/brand/nobad-mark.png
+    - assets/brand/nobad-logo-light.png
+    - assets/stage.png
   shaders:
     - assets/cover_glass.frag
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Variable.ttf
+          weight: 100
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf
+          weight: 100
+    - family: Noto Sans Devanagari
+      fonts:
+        - asset: assets/fonts/NotoSansDevanagari-Variable.ttf
+          weight: 100
+    - family: Noto Sans Gurmukhi
+      fonts:
+        - asset: assets/fonts/NotoSansGurmukhi-Variable.ttf
+          weight: 100
+    - family: Noto Sans JP
+      fonts:
+        - asset: assets/fonts/NotoSansJP-Variable.ttf
+          weight: 100
+    - family: Noto Sans KR
+      fonts:
+        - asset: assets/fonts/NotoSansKR-Variable.ttf
+          weight: 100
 
   # To add assets to your application, add an assets section, like this:
   # assets:

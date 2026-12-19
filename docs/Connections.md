@@ -1,6 +1,6 @@
 # Connect NOBAD Music to your music
 
-Open **Connections** in the sidebar on Windows or tap the key icon on a phone. Each credential has a setup button. Windows DPAPI or Android Keystore protects saved credentials on that device. Add keys directly in NOBAD Music.
+Open **Connections** in the sidebar on Windows or choose **More → Connections** on a phone. Each credential has a setup button. Windows DPAPI or Android Keystore protects saved credentials on that device. Add keys directly in NOBAD Music.
 
 | Connection | What NOBAD Music uses it for | Credential |
 |---|---|---|

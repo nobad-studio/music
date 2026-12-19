@@ -22,12 +22,13 @@ Future<Data> getData(Uri uri, {Map<String, String> headers = const {}}) async {
   }
 }
 
-Future<List<Data>> discover(String term) async {
+Future<List<Data>> discover(String term, {String? cc}) async {
   final data = await getData(
     Uri.https('itunes.apple.com', '/search', {
       'term': term,
       'entity': 'song',
       'limit': '40',
+      'country': ?cc,
     }),
   );
   return [
@@ -38,6 +39,10 @@ Future<List<Data>> discover(String term) async {
           'apple': t['trackViewUrl'],
           'artwork': t['artworkUrl100'],
           'album': t['collectionName'],
+          if (t['previewUrl'] is String) 'preview': t['previewUrl'],
+          if (t['trackTimeMillis'] is num)
+            'seconds': (t['trackTimeMillis'] as num) / 1000,
+          'source': 'Apple Music',
         },
   ];
 }
@@ -48,6 +53,8 @@ Future<List<Data>> videos(String key, String term) async {
       'part': 'snippet',
       'type': 'video',
       'videoCategoryId': '10',
+      'videoEmbeddable': 'true',
+      'maxResults': '8',
       'q': term,
     }),
     headers: {'X-Goog-Api-Key': key},

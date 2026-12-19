@@ -1,4 +1,4 @@
-"""Personal AURA gateway. Bind only to loopback by default."""
+"""Personal NOBAD Music gateway. Bind only to loopback by default."""
 import os, hashlib, secrets, sqlite3, json, math, uuid
 from pathlib import Path
 from contextlib import contextmanager
@@ -92,11 +92,11 @@ def worker(jid,path,kind,second=None,style="auto"):
     with db() as con:con.execute("UPDATE jobs SET state='running' WHERE id=?",(jid,))
     try:
         if kind=='mix':
-            folder=media/'AURA Mixes'
+            folder=media/'NOBAD Music Mixes'
             folder.mkdir(exist_ok=True)
             if not folder.resolve().is_relative_to(media):
                 raise ValueError('Invalid output folder')
-            output=folder/f'AURA-{jid}.wav'
+            output=folder/f'NOBAD-Music-{jid}.wav'
             stems=None
             if style=='stem-blend':
                 stems=tuple((original.parent/'stems'/'htdemucs'/original.stem/filename).resolve()

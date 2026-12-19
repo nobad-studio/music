@@ -1,18 +1,17 @@
 import 'dart:convert';
-import 'dart:ui' as ui;
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 import 'store.dart';
-import 'local_playlist_panel.dart';
 import 'studio.dart';
 import 'vault.dart';
 import 'tools.dart';
 import 'evolution.dart';
 
 import 'dart:async';
+import 'dart:math' show max;
+import 'dart:ui' as ui;
 
 import 'dart:io';
 
@@ -23,21 +22,44 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'agent.dart';
+import 'brain.dart';
 import 'services.dart';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/gestures.dart'
+    show kBackMouseButton, kForwardMouseButton;
 
+import 'design/theme.dart';
+import 'design/tokens.dart';
+import 'design/gallery.dart';
 import 'glass.dart';
 import 'footprint.dart';
 import 'listenbrainz.dart';
 import 'listening_context.dart';
 import 'android_audio.dart';
 import 'spotify_auth.dart';
+import 'google_auth.dart';
+import 'youtube_data.dart';
 import 'playback_links.dart';
 import 'brand.dart';
 import 'music_phone_nav.dart';
+import 'local_playlist_panel.dart';
+import 'discovery.dart';
+import 'history_finder.dart';
+import 'spotify_data.dart';
+import 'youtube_player.dart';
+import 'lyrics.dart' show findLyrics, parseLyrics, Line;
+import 'now_playing_watch.dart';
 
 part 'shell.dart';
+part 'browse.dart';
+part 'islands.dart';
+part 'discover_ui.dart';
+part 'suggest.dart';
+part 'pages.dart';
+part 'youtube_ui.dart';
+part 'connect_ui.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,7 +71,7 @@ void main() {
         final app = snapshot.data;
         return app == null
             ? const MusicStartup()
-            : Crate(app.$2, store: app.$1);
+            : NobadMusicApp(app.$2, store: app.$1);
       },
     ),
   );
@@ -77,74 +99,30 @@ Future<(Store, Agent)> initializeMusic() async {
   return (store, store.load());
 }
 
-const ink = Color(0xff121212),
-    paper = Color(0xfffaf8f5),
-    accent = Color(0xffff7848);
-final themeProvider = NotifierProvider<ThemeChoice, ThemeMode>(ThemeChoice.new);
+const ink = AppPalette.darkSurface0,
+    paper = AppPalette.lightSurface0,
+    accent = AppPalette.darkAccent;
 
-class ThemeChoice extends Notifier<ThemeMode> {
-  @override
-  ThemeMode build() => ThemeMode.dark;
-  void flip() =>
-      state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-}
-
-class Crate extends StatelessWidget {
+class NobadMusicApp extends StatelessWidget {
   final Agent agent;
   final Store? store;
-  const Crate(this.agent, {super.key, this.store});
+  const NobadMusicApp(this.agent, {super.key, this.store});
   @override
-  Widget build(BuildContext context) => ProviderScope(
-    child: Consumer(
-      builder: (context, ref, _) {
-        final dark = ref.watch(themeProvider) == ThemeMode.dark;
-        final colors = ColorScheme.fromSeed(
-          seedColor: accent,
-          brightness: dark ? Brightness.dark : Brightness.light,
-          primary: dark ? accent : const Color(0xffa43200),
-          surface: dark ? ink : paper,
-          surfaceContainer: dark
-              ? const Color(0xff1c1c1c)
-              : const Color(0xfff1ede8),
-          surfaceContainerHigh: dark
-              ? const Color(0xff202020)
-              : const Color(0xffede8e1),
-          onSurface: dark ? const Color(0xfffafafa) : const Color(0xff242020),
-          onSurfaceVariant: dark
-              ? const Color(0xffbbb9b6)
-              : const Color(0xff514a44),
-          outlineVariant: dark
-              ? const Color(0xff333333)
-              : const Color(0xffd1c9bf),
-        );
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: musicName,
-          builder: (_, child) => GlassPerformance(child: child!),
-          theme: ThemeData(
-            colorScheme: colors,
-            scaffoldBackgroundColor: colors.surface,
-            appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent),
-            navigationRailTheme: const NavigationRailThemeData(
-              backgroundColor: Colors.transparent,
-            ),
-          ),
-          home: Home(
-            agent,
-            store,
-            () => ref.read(themeProvider.notifier).flip(),
-          ),
-        );
-      },
-    ),
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: musicName,
+    builder: (_, child) => GlassPerformance(child: child!),
+    theme: AppTheme.dark,
+    darkTheme: AppTheme.dark,
+    themeMode: ThemeMode.dark,
+    home: Home(agent, store),
   );
 }
 
 class Home extends StatefulWidget {
   final Agent agent;
   final Store? store;
-  final VoidCallback theme;
-  const Home(this.agent, this.store, this.theme, {super.key});
+  const Home(this.agent, this.store, {super.key});
   @override
   State<Home> createState() => _HomeState();
 }
@@ -152,11 +130,58 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   void redraw(VoidCallback fn) => setState(fn);
   late Agent a = widget.agent;
-  int page = 0, filter = 0;
+  int page = 0, filter = 0, nowTab = 0, homeFilter = 0;
+  bool nowPanel = true;
+  late final browserWatch = NowPlayingWatch(_heardElsewhere);
+
+  /// A song that played for 30 seconds in a browser or music app joins
+  /// your history, like a play here.
+  void _heardElsewhere(Data t, String app) {
+    if (!mounted) return;
+    final k = id(t), now = DateTime.now().millisecondsSinceEpoch;
+    final old = a.history[k];
+    change(() {
+      a.history[k] = {
+        ...?old,
+        ...t,
+        'count': ((old?['count'] as int?) ?? 0) + 1,
+        'date': now,
+      };
+      a.sites.add(app);
+    }, imported: true);
+    db?.event(t, 'played30', seconds: 30);
+    message('Added ${t['title']} by ${t['artist']} from your browser.');
+  }
+
+  bool spotifyLinked = false;
+  bool googleLinked = false;
+  String googleName = '';
+  List<(String, List<Data>)> ytPlaylists = const [];
+  bool aiReady = false;
+  double? aiProgress;
+  // Songs found by meaning for the current search text.
+  String meaningQuery = '';
+  List<Data> meaningHits = [];
+  Timer? meaningTimer;
+  Data? ytTrack;
+  String? ytVideo;
+  final ytKey = GlobalKey<YouTubeBoxState>();
+  // YouTube position, length (seconds) and playing (1/0) for the player bar.
+  final ytClock = ValueNotifier<List<num>>(const [0, 0, 0]);
+  Timer? ytWatchdog;
+  // The song being looked up or buffered, shown in the player bar.
+  Data? loadingTrack;
+  String discoverGenre = 'pop';
+  final artistCache = <String, Future<Data>>{};
+  late bool sidebarRail = db?.get('sidebarRail') == 'true';
+  final backPages = <int>[], forwardPages = <int>[];
+  int suggestTicket = 0;
+  final feeds = <String, Future<List<Data>>>{};
   String status = '', profile = '';
   bool busy = false;
   final studio = GlobalKey<StudioState>();
   final playback = ValueNotifier<int>(0);
+  final searchFocus = FocusNode();
   Future<void> exportList() async {
     final tracks = [
       for (final t in a.votes.values)
@@ -165,12 +190,14 @@ class _HomeState extends State<Home> {
     ];
     if (Platform.isAndroid) {
       final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/Aura-favorites.json');
+      final file = File('${dir.path}/NOBAD-Music-favorites.json');
       await file.writeAsString(jsonEncode(tracks));
       message('Saved to ${file.path}');
       return;
     }
-    final path = await getSaveLocation(suggestedName: 'Aura-favorites.json');
+    final path = await getSaveLocation(
+      suggestedName: 'NOBAD-Music-favorites.json',
+    );
     if (path != null) await File(path.path).writeAsString(jsonEncode(tracks));
   }
 
@@ -261,32 +288,6 @@ class _HomeState extends State<Home> {
     }
   }
 
-  Widget radioPanel() {
-    final local = studio.currentState;
-    return panel(
-      'Local radio',
-      'Start a continuous mix from your audio library.',
-      [
-        for (final mode in [
-          'Focus',
-          'Workout',
-          'Road Trip',
-          'Sleep',
-          'Throwback',
-        ])
-          OutlinedButton(
-            onPressed: local == null
-                ? null
-                : () {
-                    go(4);
-                    local.startRadio(mode);
-                  },
-            child: Text(mode),
-          ),
-      ],
-    );
-  }
-
   Widget listeningTimeline() {
     final months = db!.db.select(
       "SELECT strftime('%Y-%m',timestamp/1000,'unixepoch','localtime') month,count(*) plays,ROUND(sum(seconds_listened)) measured FROM events WHERE source<>'synth' AND action='played30' GROUP BY month ORDER BY month DESC LIMIT 6",
@@ -319,163 +320,17 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget mini({bool desktop = false}) => ValueListenableBuilder<int>(
-    valueListenable: playback,
-    builder: (context, _, child) {
-      final s = studio.currentState, t = s?.now;
-      if (!desktop && (t == null || page == 4)) return const SizedBox.shrink();
-      final colors = Theme.of(context).colorScheme;
-      final progress = s != null && s.duration > 0
-          ? (s.position / s.duration).clamp(0.0, 1.0)
-          : 0.0;
-      final roomy = desktop && MediaQuery.sizeOf(context).width >= 940;
-      return Material(
-        key: ValueKey(desktop ? 'desktop-transport' : 'phone-miniplayer'),
-        color: colors.surfaceContainerHigh,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(desktop ? 12 : 15),
-          side: BorderSide(color: colors.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: desktop ? 16 : 8,
-                vertical: 5,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: t == null ? () => go(4) : s!.openPlayer,
-                      child: Row(
-                        children: [
-                          SizedBox.square(
-                            dimension: 48,
-                            child: t == null
-                                ? Icon(
-                                    Icons.library_music_outlined,
-                                    color: colors.onSurfaceVariant,
-                                  )
-                                : TrackArtwork(t, radius: 7),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  t == null ? 'Nothing playing' : t['title'],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  t == null
-                                      ? 'Open Studio to add music'
-                                      : t['artist'],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (desktop) ...[
-                    IconButton(
-                      tooltip: 'Lyrics',
-                      onPressed: t == null
-                          ? null
-                          : () => s!.openPlayer(lyrics: true),
-                      icon: const Icon(Icons.lyrics_outlined),
-                    ),
-                    IconButton(
-                      tooltip: 'Previous local song',
-                      onPressed: t == null ? null : () => s?.previous(),
-                      icon: const Icon(Icons.skip_previous_rounded),
-                    ),
-                  ],
-                  IconButton.filledTonal(
-                    tooltip: t == null
-                        ? null
-                        : (s?.deck?.state.playing == true ? 'Pause' : 'Play'),
-                    onPressed: t == null ? null : () => s?.toggle(),
-                    icon: Icon(
-                      s?.deck?.state.playing == true
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
-                  ),
-                  if (desktop || MediaQuery.sizeOf(context).width >= 355)
-                    IconButton(
-                      tooltip: 'Play queue',
-                      onPressed: t == null ? null : s!.openQueue,
-                      icon: const Icon(Icons.queue_music_rounded),
-                    ),
-                  IconButton(
-                    tooltip: 'Next local song',
-                    onPressed: t == null ? null : () => s?.skip(),
-                    icon: const Icon(Icons.skip_next_rounded),
-                  ),
-                  if (roomy && t != null) ...[
-                    Expanded(
-                      child: Semantics(
-                        label: 'Playback position',
-                        child: Slider(
-                          value: progress,
-                          onChanged: s!.seekFraction,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: s.gain > 0 ? 'Mute' : 'Restore volume',
-                      onPressed: () => s.volume(s.gain > 0 ? 0 : 65),
-                      icon: Icon(
-                        s.gain > 0
-                            ? Icons.volume_up_outlined
-                            : Icons.volume_off_outlined,
-                      ),
-                    ),
-                    SizedBox(
-                      width: 96,
-                      child: Semantics(
-                        label: 'Volume',
-                        child: Slider(
-                          max: 100,
-                          value: s.gain.clamp(0.0, 100.0),
-                          onChanged: s.volume,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (t != null && !roomy)
-              LinearProgressIndicator(value: progress, minHeight: 2),
-          ],
-        ),
-      );
-    },
-  );
-
   Store? get db => widget.store;
   final saved = <String>{};
   @override
   void initState() {
     super.initState();
+    appMaterialMode.value = switch (db?.get('surfaceMode')) {
+      'tinted' => AppMaterialMode.tinted,
+      'solid' => AppMaterialMode.solid,
+      _ => AppMaterialMode.glass,
+    };
+    searchFocus.addListener(_searchFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
@@ -493,10 +348,38 @@ class _HomeState extends State<Home> {
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => evaluate());
       refreshKeys();
+      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+        // The on-device model starts in the background if it is installed.
+        Brain.instance.load().then((ok) {
+          if (!mounted || !ok) return;
+          setState(() => aiReady = true);
+          // With the model installed, the assistant uses it unless you
+          // picked Cloud or Rules yourself.
+          if (db?.get('modelChosen') != 'true') db?.put('model', 'On device');
+        }, onError: (_) {});
+      }
+      if (online) {
+        // Fresh charts and Spotify data on start, then every 30 minutes.
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => unawaited(refreshData(quiet: true)),
+        );
+        dataTimer = Timer.periodic(
+          const Duration(minutes: 30),
+          (_) => refreshData(quiet: true),
+        );
+        if (db?.get('browserListen') != 'false') browserWatch.start();
+        // Offer exports already on this PC, and keep a daily history copy.
+        unawaited(scanExports());
+        unawaited(backupHistory(db!.db).catchError((_) => null));
+      }
     }
   }
 
-  Timer? maintenance;
+  Timer? maintenance, dataTimer;
+  void _searchFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
   bool training = false;
   Future<void> evaluate({bool force = false}) async {
     if (db == null || training || !mounted) return;
@@ -565,109 +448,6 @@ class _HomeState extends State<Home> {
       '',
     ),
   };
-  Future<void> setup() async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, update) => AlertDialog(
-          title: const Text('Personal connections'),
-          content: SizedBox(
-            width: 460,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Optional. Saved on this device with Windows DPAPI or Android Keystore. Spotify tokens expire. Leave a field empty to remove it.',
-                  ),
-                  const SizedBox(height: 12),
-                  if (Platform.isWindows)
-                    ListTile(
-                      title: const Text('Sign in with Spotify'),
-                      subtitle: const Text(
-                        'Register $callbackUri in Spotify Developer Dashboard. Enter your app Client ID.',
-                      ),
-                      leading: const Icon(Icons.login),
-                      onTap: () async {
-                        Navigator.pop(ctx);
-                        await task(connectSpotify);
-                      },
-                    ),
-                  if (Platform.isWindows)
-                    TextButton(
-                      onPressed: () async {
-                        await Vault.write('spotifySession', '');
-                        await Vault.write('spotify', '');
-                        await refreshKeys();
-                        if (mounted) setState(() => profile = '');
-                        if (ctx.mounted) update(() {});
-                      },
-                      child: const Text('Disconnect Spotify on this device'),
-                    ),
-                  for (final entry in Vault.labels.entries)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        saved.contains(entry.key) ? Icons.lock : Icons.add,
-                      ),
-                      title: Text(entry.value),
-                      subtitle: Text(
-                        saved.contains(entry.key)
-                            ? 'Saved · tap to replace or remove'
-                            : 'Tap to configure',
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Setup instructions',
-                        icon: const Icon(Icons.help_outline_rounded),
-                        onPressed: () {
-                          final instruction = instructions[entry.key]!;
-                          showDialog<void>(
-                            context: ctx,
-                            builder: (c) => AlertDialog(
-                              title: Text(entry.value),
-                              content: Text(instruction.$1),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c),
-                                  child: const Text('Done'),
-                                ),
-                                if (instruction.$2.isNotEmpty)
-                                  FilledButton(
-                                    onPressed: () =>
-                                        open(Uri.parse(instruction.$2)),
-                                    child: const Text('Open provider'),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                      onTap: () async {
-                        final value = await field(entry.value, secret: true);
-                        if (value == null) return;
-                        try {
-                          await Vault.write(entry.key, value);
-                          await refreshKeys();
-                          if (ctx.mounted) update(() {});
-                        } catch (_) {
-                          message('Could not save with device encryption.');
-                        }
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Future<String?> credential(String key) async {
     final stored = await Vault.read(key);
@@ -815,11 +595,19 @@ class _HomeState extends State<Home> {
     }
   });
   void conductor() => task(() async {
-    final text = await field('Ask $musicName · search, play, DJ, taste, why');
+    final text = await askBox();
     if (text == null || text.isEmpty) return;
     final command = await routeCommand(text, db?.get('model') ?? 'Rules');
     if (!mounted) return;
-    final arg = command['query'] as String;
+    var arg = command['query'] as String;
+    // "Songs like this one" means the song that is playing now.
+    final current = ytTrack ?? studio.currentState?.now;
+    if (command['tool'] == 'find_similar' &&
+        current != null &&
+        (arg.isEmpty ||
+            RegExp(r'\b(this|playing|current|now)\b').hasMatch(arg))) {
+      arg = '${current['artist']}';
+    }
     switch (command['tool']) {
       case 'search_music':
       case 'find_similar':
@@ -830,6 +618,22 @@ class _HomeState extends State<Home> {
         if (local != null && text.toLowerCase().startsWith('play ')) {
           setState(() => page = 4);
           await studio.currentState?.play(local);
+        } else if (aiReady && command['tool'] == 'search_music') {
+          // On device: play what fits the request from your own music.
+          final pool = <String, Data>{
+            for (final t in a.history.values) id(t): t,
+            for (final t in a.votes.values)
+              if (t['like'] != false) id(t): t,
+            for (final t in studio.currentState?.songs ?? <Data>[]) id(t): t,
+          }.values.toList();
+          final hits = await Brain.instance.search(text, pool, limit: 25);
+          if (!mounted) return;
+          if (hits.length >= 3) {
+            message('Playing ${hits.length} songs for "$arg"');
+            await playHere(hits.first.$1, [for (final h in hits) h.$1], 0);
+          } else {
+            dig(arg);
+          }
         } else {
           dig(arg);
         }
@@ -885,8 +689,16 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     playback.dispose();
+    ytClock.dispose();
     maintenance?.cancel();
+    liveTimer?.cancel();
+    meaningTimer?.cancel();
+    ytWatchdog?.cancel();
+    dataTimer?.cancel();
+    browserWatch.stop();
+    searchFocus.removeListener(_searchFocusChanged);
     search.dispose();
+    searchFocus.dispose();
     super.dispose();
   }
 
@@ -896,13 +708,37 @@ class _HomeState extends State<Home> {
     db?.logMix(a.mix(), a.round);
   }
 
+  /// A floating notice that sits above the player bar, never over it.
   void message(String text) {
+    final w = MediaQuery.sizeOf(context).width;
+    final side = w > 620 ? (w - 480) / 2 : 12.0;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(
+        SnackBar(
+          margin: EdgeInsets.fromLTRB(side, 0, side, w >= 600 ? 106 : 150),
+          duration: const Duration(seconds: 4),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.music_note_rounded,
+                size: 18,
+                color: AppPalette.brandOrange,
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(text)),
+            ],
+          ),
+        ),
+      );
   }
 
   Future<void> open(Uri uri) async {
+    // Only music, music news and setup pages leave the app.
+    if (!allowedLink(uri)) {
+      message('Blocked a link that is not a music page: ${uri.host}');
+      return;
+    }
     try {
       if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
     } catch (_) {}
@@ -987,11 +823,42 @@ class _HomeState extends State<Home> {
       ],
     );
     if (files.isEmpty) return;
-    final batch = await compute(importBatch, files.map((f) => f.path).toList());
-    if (!mounted) return;
+    await reviewImport(files.map((f) => f.path).toList());
+  });
+
+  /// History exports found in Downloads, Documents or Desktop, not yet
+  /// imported or dismissed.
+  List<File> foundExports = [];
+
+  Future<void> scanExports() async {
+    if (db == null) return;
+    final seen = (db!.get('exportsSeen') ?? '').split('\n').toSet();
+    final found = <File>[];
+    for (final f in await findHistoryExports()) {
+      if (!seen.contains(await exportKey(f))) found.add(f);
+    }
+    if (mounted) setState(() => foundExports = found);
+  }
+
+  Future<void> forgetExports() async {
+    final seen = (db?.get('exportsSeen') ?? '').split('\n').toSet()
+      ..addAll([for (final f in foundExports) await exportKey(f)])
+      ..remove('');
+    db?.put('exportsSeen', seen.join('\n'));
+    if (mounted) setState(() => foundExports = []);
+  }
+
+  void importFound() => task(() async {
+    final paths = foundExports.map((f) => f.path).toList();
+    if (await reviewImport(paths)) await forgetExports();
+  });
+
+  Future<bool> reviewImport(List<String> paths) async {
+    final batch = await compute(importBatch, paths);
+    if (!mounted) return false;
     if (batch.history.isEmpty && batch.sites.isEmpty) {
       message('No supported music history found.');
-      return;
+      return false;
     }
     final sample = batch.history.values
         .take(50)
@@ -1008,11 +875,52 @@ class _HomeState extends State<Home> {
         search.clear();
         status = 'History learned locally. Try Smart dig for more tracks.';
       }, imported: true);
+      if (db != null) unawaited(backupHistory(db!.db).catchError((_) => null));
+      return true;
     }
-  });
+    return false;
+  }
+
+  // Apple Music matches for the last typed search, shown on the Search page.
   final catalogResults = <String, Data>{};
-  String catalogQuery = "", catalogStatus = "";
-  bool directSearch = false;
+  String catalogQuery = '', catalogStatus = '';
+  Timer? liveTimer;
+  int liveTicket = 0;
+  bool liveLoading = false;
+
+  /// Searches the catalog as you type, a moment after you stop typing.
+  void liveSearch(String text) {
+    liveTimer?.cancel();
+    final q = text.trim();
+    if (clean(q).length < 2 || !online || clean(q) == catalogQuery) return;
+    liveTimer = Timer(const Duration(milliseconds: 380), () async {
+      final ticket = ++liveTicket;
+      redraw(() => liveLoading = true);
+      final found = <String, Data>{};
+      var failed = false;
+      try {
+        for (final t in rankSongs(q, await discover(q, cc: region))) {
+          found[id(t)] = t;
+        }
+      } catch (_) {
+        failed = true;
+      }
+      if (!mounted || ticket != liveTicket) return;
+      redraw(() {
+        liveLoading = false;
+        catalogQuery = clean(q);
+        catalogResults
+          ..clear()
+          ..addAll(found);
+        catalogStatus = failed
+            ? 'The catalog is unavailable right now. Your library matches are below.'
+            : found.isEmpty
+            ? 'No catalog matches.'
+            : '';
+      });
+    });
+  }
+
   Future<void> catalogDialog() async {
     final term = await field('Search songs, artists or albums');
     if (mounted && term != null && term.trim().isNotEmpty) dig(term);
@@ -1036,7 +944,7 @@ class _HomeState extends State<Home> {
     int failed = 0;
     for (final q in plan) {
       try {
-        for (final t in await discover(q)) {
+        for (final t in rankSongs(q, await discover(q, cc: region))) {
           found[id(t)] = t;
         }
       } catch (_) {
@@ -1045,6 +953,7 @@ class _HomeState extends State<Home> {
     }
     if (!mounted) return;
     if (term != null) {
+      // A typed search stays on the Search page next to local matches.
       setState(() {
         page = 5;
         search.text = term.trim();
@@ -1053,9 +962,9 @@ class _HomeState extends State<Home> {
           ..clear()
           ..addAll(found);
         catalogStatus = found.isNotEmpty
-            ? 'Apple Music matches found'
+            ? '${found.length} Apple Music matches'
             : failed > 0
-            ? 'Apple Music is unavailable. Try again.'
+            ? 'Apple Music is unavailable. Your search is kept; try again.'
             : 'No Apple Music matches.';
       });
       return;
@@ -1063,7 +972,6 @@ class _HomeState extends State<Home> {
     if (found.isEmpty) {
       setState(() {
         a.web.clear();
-        directSearch = term != null;
         status = failed > 0
             ? 'Apple Music search is unavailable. Try again.'
             : 'No catalog matches for ${plan.join(' / ')}.';
@@ -1077,7 +985,6 @@ class _HomeState extends State<Home> {
       a.web
         ..clear()
         ..addAll(found);
-      directSearch = term != null;
       a.round++;
       search.clear();
       page = 0;
@@ -1109,7 +1016,7 @@ class _HomeState extends State<Home> {
     ];
     final found = <String, Data>{};
     for (final name in names.take(2)) {
-      for (final item in await discover(name)) {
+      for (final item in await discover(name, cc: region)) {
         found[id(item)] = item;
       }
     }
@@ -1123,7 +1030,6 @@ class _HomeState extends State<Home> {
           ..clear()
           ..addAll(found);
         page = 0;
-        directSearch = false;
         search.clear();
         status = 'Last.fm • ${names.join(' / ')}';
       });
@@ -1169,7 +1075,13 @@ class _HomeState extends State<Home> {
         ],
       ),
     );
-    if (selected != null) await open(selected);
+    if (selected == null) return;
+    final v = selected.queryParameters['v'];
+    if (v != null && YouTubeBox.supported) {
+      showYouTube({'artist': '', 'title': q}, v);
+    } else {
+      await open(selected);
+    }
   }
 
   Future<void> openStreamingLink() async {
@@ -1184,7 +1096,7 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> connectSpotify() async {
-    final client = await field('Spotify app Client ID');
+    final client = await spotifySetup();
     if (!mounted || client == null || client.isEmpty) return;
     try {
       final tokens = await authorizeSpotify(client);
@@ -1199,7 +1111,14 @@ class _HomeState extends State<Home> {
               (tokens['expires_in'] as int) * 1000,
         }),
       );
-      if (mounted) setState(() => profile = name);
+      if (mounted) {
+        setState(() {
+          profile = name;
+          spotifyLinked = true;
+        });
+        message('Spotify connected as $name. Syncing your music…');
+        unawaited(refreshData(quiet: true));
+      }
     } on TimeoutException {
       if (mounted) {
         message(
@@ -1246,12 +1165,9 @@ class _HomeState extends State<Home> {
     final name = await spotify(token);
     if (mounted) setState(() => profile = name);
   });
-  Widget track(Data t, bool wide) {
+  Widget track(Data t, bool wide, [int? index, List<Data>? list]) {
     final k = id(t), q = "${t['artist']} ${t['title']}";
     final rating = a.votes[k];
-    final localTrack = studio.currentState?.songs
-        .where((entry) => id(entry) == k)
-        .firstOrNull;
     final apple = Uri.tryParse(t['apple']?.toString() ?? '');
     final catalogLink =
         apple != null &&
@@ -1261,75 +1177,116 @@ class _HomeState extends State<Home> {
         : null;
 
     void vote(bool like) => rate(t, like);
+    final numbered = index != null;
     final detail = [
       t['artist'],
-      if (t['album'] != null && wide) t['album'],
+      if (t['album'] != null && wide && !numbered) t['album'],
       if (t['arm'] != null) t['arm'],
       if (t['count'] != null) "${t['count']} plays",
     ].join('  ·  ');
-    return IconButtonTheme(
-      data: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          minimumSize: Size.square(wide ? 42 : 48),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: EdgeInsets.zero,
-          iconSize: 19,
-        ),
-      ),
+    final playing = studio.currentState?.now;
+    final isNow = playing != null && id(playing) == k;
+    return InkWell(
+      key: ValueKey(k),
+      onTap: () => playHere(t, list, index ?? 0),
+      borderRadius: BorderRadius.circular(AppRadius.artwork),
       child: Container(
-        key: ValueKey(k),
-        padding: EdgeInsets.symmetric(vertical: wide ? 0 : 1),
+        height: numbered ? 60 : 56,
+        padding: EdgeInsets.symmetric(
+          vertical: 6,
+          horizontal: numbered ? 8 : 0,
+        ),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant
-                  .withValues(alpha: .40),
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: .08),
             ),
           ),
         ),
         child: Row(
           children: [
-            SizedBox.square(dimension: wide ? 34 : 39, child: TrackArtwork(t)),
-            const SizedBox(width: 12),
+            if (numbered)
+              SizedBox(
+                width: 32,
+                child: isNow
+                    ? const Bars(size: 16)
+                    : Text(
+                        '${index + 1}',
+                        style: AppType.numeric.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+              ),
+            SizedBox.square(dimension: 40, child: TrackArtwork(t, radius: 6)),
+            const SizedBox(width: 10),
             Expanded(
+              flex: 5,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     t['title'],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.1,
-                      fontWeight: FontWeight.w600,
+                    style: AppType.bodyStrong.copyWith(
+                      color: isNow ? AppPalette.brandOrange : null,
                     ),
                   ),
-                  Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 12,
-                      height: 1.1,
-                    ),
+                  Row(
+                    children: [
+                      playBadge(t, compact: !wide || numbered),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                            fontSize: 12,
+                            height: 16 / 12,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            if (localTrack != null)
-              IconButton(
-                tooltip: 'Play local track',
-                onPressed: () => studio.currentState?.play(localTrack),
-                icon: const Icon(Icons.play_arrow_rounded),
-              )
-            else if (catalogLink != null && wide)
-              IconButton(
-                tooltip: 'Open in Apple Music',
-                onPressed: () => open(catalogLink),
-                icon: const Icon(Icons.play_circle_outline_rounded),
+            if (numbered && wide)
+              Expanded(
+                flex: 3,
+                child: Text(
+                  '${t['album'] ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.caption.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
+            if (numbered)
+              SizedBox(
+                width: 56,
+                child: Text(
+                  _len(t['seconds']),
+                  textAlign: TextAlign.right,
+                  style: AppType.numeric.copyWith(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            // Every row plays here: owned files, full streams or previews.
+            IconButton(
+              tooltip: 'Play song',
+              onPressed: () => playHere(t),
+              icon: const Icon(Icons.play_arrow_rounded),
+            ),
             if (rating == null) ...[
               IconButton(
                 tooltip: 'Like',
@@ -1351,7 +1308,7 @@ class _HomeState extends State<Home> {
               tooltip: 'Listen or discover',
               icon: const Icon(Icons.more_horiz),
               onSelected: (s) {
-                if (s == 'Play in Apple Music' && catalogLink != null) {
+                if (s == 'Open in Apple Music' && catalogLink != null) {
                   open(catalogLink);
                   return;
                 }
@@ -1376,12 +1333,14 @@ class _HomeState extends State<Home> {
                   dig(t['artist']);
                   return;
                 }
-                if (s == 'Play on Spotify') {
+                if (s == 'Open in Spotify') {
                   open(
                     spotifyTrackUrl(t['sourceId']?.toString() ?? '') ??
                         Uri.https('open.spotify.com', '/search/$q'),
                   );
-                } else if (s == 'Play on YouTube') {
+                } else if (s == 'Play with YouTube') {
+                  playYouTube(t);
+                } else if (s == 'Open in YouTube') {
                   final url = youtubeWatchUrl(t['sourceId']?.toString() ?? '');
                   if (url == null) {
                     task(() => chooseYouTube(q));
@@ -1392,9 +1351,10 @@ class _HomeState extends State<Home> {
               },
               itemBuilder: (_) => [
                 for (final s in [
-                  'Play on Spotify',
-                  'Play on YouTube',
-                  if (catalogLink != null) 'Play in Apple Music',
+                  if (YouTubeBox.supported) 'Play with YouTube',
+                  'Open in Spotify',
+                  'Open in YouTube',
+                  if (catalogLink != null) 'Open in Apple Music',
                   'Find more',
                   'Why this track?',
                   'Similar artists',
@@ -1410,33 +1370,113 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget panel(String title, String description, List<Widget> actions) =>
-      ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.onSurface
-                  .withValues(alpha: .055),
-              border: Border.all(color: Colors.white24),
-              borderRadius: BorderRadius.circular(20),
-            ),
+  static const _panelIcons = {
+    'Account clues': Icons.manage_search_rounded,
+    'Android media': Icons.phone_android_rounded,
+    'Appearance & accessibility': Icons.palette_rounded,
+    'Browser history': Icons.public_rounded,
+    'Conductor': Icons.auto_awesome_rounded,
+    'Device storage': Icons.sd_storage_rounded,
+    'Discovery': Icons.explore_rounded,
+    'Full songs': Icons.smart_display_rounded,
+    'Learning from feedback': Icons.thumbs_up_down_rounded,
+    'Listening by hour': Icons.schedule_rounded,
+    'Listening context': Icons.wb_twilight_rounded,
+    'Listening elsewhere': Icons.headphones_rounded,
+    'Listening timeline': Icons.timeline_rounded,
+    'Local history': Icons.history_rounded,
+    'Model history': Icons.insights_rounded,
+    'Next search': Icons.travel_explore_rounded,
+    'Playback & lyrics': Icons.lyrics_rounded,
+    'Privacy dashboard': Icons.shield_rounded,
+    'Sync status': Icons.sync_rounded,
+    'Windows behavior': Icons.desktop_windows_rounded,
+    'This week': Icons.calendar_view_week_rounded,
+    'About & help': Icons.info_rounded,
+  };
+
+  /// A settings-style glass card: icon, title and description, with a lone
+  /// switch sitting on the right like a native settings row.
+  Widget panel(String title, String description, List<Widget> actions) {
+    final scheme = Theme.of(context).colorScheme;
+    final toggle = actions.length == 1 && actions.first is Switch;
+    final icon = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppPalette.brandOrange.withValues(alpha: .32),
+            AppPalette.brandOrange.withValues(alpha: .1),
+          ],
+        ),
+      ),
+      child: Icon(
+        _panelIcons[title] ?? Icons.tune_rounded,
+        size: 20,
+        color: AppPalette.brandOrange,
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.x3),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: .075),
+            Colors.white.withValues(alpha: .025),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: .09)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          icon,
+          const SizedBox(width: 14),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                heading(title),
-                const SizedBox(height: 10),
-                Text(description),
-                const SizedBox(height: 12),
-                Wrap(spacing: 8, runSpacing: 8, children: actions),
+                Text(
+                  title,
+                  style: AppType.bodyStrong.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: AppType.body.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+                if (actions.isNotEmpty && !toggle) ...[
+                  const SizedBox(height: AppSpacing.x3),
+                  Wrap(
+                    spacing: AppSpacing.x2,
+                    runSpacing: AppSpacing.x2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions,
+                  ),
+                ],
               ],
             ),
           ),
-        ),
-      );
+          if (toggle) ...[const SizedBox(width: 12), actions.first],
+        ],
+      ),
+    );
+  }
+
   Widget hours(Store s) {
     final bins = List.filled(24, 0);
     for (final r in s.db.select(
@@ -1471,18 +1511,11 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget heading(String text) => Text(
-    text,
-    style: const TextStyle(
-      fontWeight: FontWeight.w800,
-      fontSize: 23,
-      letterSpacing: -.6,
-    ),
-  );
+  Widget heading(String text) => Text(text, style: AppType.title);
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 720;
-    final mix = directSearch ? a.web.values.toList() : a.mix();
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final mix = a.mix();
     final query = clean(search.text);
     final localTracks = studio.currentState?.songs ?? db?.local() ?? <Data>[];
     final searchTracks = <String, Data>{
@@ -1492,6 +1525,14 @@ class _HomeState extends State<Home> {
       for (final t in localTracks) id(t): t,
       if (query == catalogQuery) ...catalogResults,
     };
+    if (page == 5 && aiReady && query.length >= 3 && query != meaningQuery) {
+      meaningQuery = query;
+      meaningTimer?.cancel();
+      meaningTimer = Timer(
+        const Duration(milliseconds: 350),
+        () => findByMeaning(search.text, searchTracks.values.toList()),
+      );
+    }
     final list = page == 5
         ? (query.isEmpty ? <Data>[] : searchTracks.values.toList())
         : page == 0
@@ -1509,126 +1550,117 @@ class _HomeState extends State<Home> {
               (page == 5 &&
                   query == catalogQuery &&
                   catalogResults.containsKey(id(t))) ||
-              clean("${t['artist']} ${t['title']} ${t['genre']}")
-                  .contains(query),
+              clean(
+                "${t['artist']} ${t['title']} ${t['genre']} ${t['album'] ?? ''}",
+              ).contains(query),
         )
         .toList();
-    final recentIds = page == 0
-        ? (db?.db
-                  .select(
-                    "SELECT track_id, max(timestamp) AS last_play FROM events WHERE source <> 'synth' AND action = 'played30' GROUP BY track_id ORDER BY last_play DESC LIMIT 8",
-                  )
-                  .map((r) => r["track_id"])
-                  .toList() ??
-              [])
-        : [];
-    final localById = {for (final t in localTracks) id(t): t};
+    if (page == 5 && query.isNotEmpty && meaningQuery == query) {
+      final shown = {for (final t in visible) id(t)};
+      visible.addAll(meaningHits.where((t) => shown.add(id(t))));
+    }
     final top = <Widget>[
       if (page == 5) ...[
-        if (query.isEmpty)
-          const ListTile(
-            title: Text("Search songs, artists or albums"),
-            subtitle: Text(
-              "Type to find your music or search the Apple Music catalog.",
-            ),
-          ),
         if (query.isEmpty) ...[
-          section('Browse by mood', const SizedBox.shrink()),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final mood in const [
-                ('Focus', 'ambient focus instrumental'),
-                ('Workout', 'workout dance'),
-                ('Road Trip', 'road trip indie rock'),
-                ('Sleep', 'sleep ambient'),
-                ('Throwback', 'throwback classics'),
-                ('Party', 'party dance hits'),
-              ])
-                ActionChip(
-                  label: Text(mood.$1),
-                  onPressed: () => setState(() => search.text = mood.$2),
-                ),
-            ],
-          ),
-        ],
-        if (query.isNotEmpty) ...[
-          section(
-            "Search results",
-            TextButton.icon(
-              onPressed: busy ? null : () => dig(search.text),
-              icon: const Icon(Icons.travel_explore_rounded, size: 17),
-              label: const Text("Search Apple Music"),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.search_rounded),
+            title: const Text('Search songs, artists or albums'),
+            subtitle: const Text(
+              'Results appear as you type: your music first, then the whole catalog.',
             ),
           ),
+          ...searchBrowse(wide),
+        ] else ...[
+          AnimatedSwitcher(
+            duration: _ms(context, 200),
+            child: liveLoading
+                ? const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: LinearProgressIndicator(minHeight: 2),
+                  )
+                : const SizedBox(height: 2),
+          ),
+          if (query == catalogQuery && catalogResults.isNotEmpty)
+            ...richResults(catalogResults.values.toList(), wide),
+          if (visible.isNotEmpty)
+            section(
+              query == catalogQuery && catalogResults.isNotEmpty
+                  ? 'All songs'
+                  : 'From your music',
+              Text(
+                meaningHits.isNotEmpty && meaningQuery == query
+                    ? 'Includes matches by meaning'
+                    : '${visible.length} songs',
+                style: AppType.caption.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (query == catalogQuery && catalogStatus.isNotEmpty)
-            Text(catalogStatus),
-          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+              child: Text(
+                catalogStatus,
+                style: AppType.caption.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (query == catalogQuery && online)
+            feedShelf(
+              'Full tracks on Audius',
+              feed('audius:$query', () => audiusSearch(search.text)),
+            ),
+          if (visible.isEmpty &&
+              !liveLoading &&
+              (query == catalogQuery || !online))
             const ListTile(
-              title: Text("No matching tracks"),
-              subtitle: Text("Try another term or search Apple Music."),
+              contentPadding: EdgeInsets.zero,
+              title: Text('No matching songs'),
+              subtitle: Text('Try another spelling or fewer words.'),
             ),
         ],
       ],
+      if (page == 8) ...discoverPage(wide),
       if (page == 0 && query.isEmpty) ...[
-        if (a.web.isEmpty && mix.isEmpty) browseStart(),
-        if (recentIds.any(localById.containsKey)) ...[
-          section("Recently played", const SizedBox.shrink()),
-          for (final key in recentIds.where(localById.containsKey).take(4))
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: SizedBox.square(
-                dimension: 36,
-                child: TrackArtwork(localById[key]!),
-              ),
-              title: Text(
-                localById[key]!["title"],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(Icons.play_arrow_rounded),
-              onTap: () => studio.currentState?.play(localById[key]!),
-            ),
-        ],
-        if (visible.isNotEmpty) browseShelf(visible, wide),
-        if (studio.currentState?.songs.isNotEmpty == true && a.web.isEmpty) ...[
+        if (a.web.isEmpty) ...homeTop(wide),
+        if (a.web.isNotEmpty || status.isNotEmpty)
           section(
-            'On this device',
-            TextButton(
-              onPressed: () => go(4),
-              child: const Text('Open Studio'),
+            'Made for you',
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton.icon(
+                  onPressed: busy ? null : () => dig(),
+                  icon: const Icon(Icons.travel_explore_rounded, size: 17),
+                  label: const Text('Smart dig'),
+                ),
+                if (a.web.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear results and go back to Discover',
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () => setState(() {
+                      a.web.clear();
+                      status = '';
+                    }),
+                  ),
+              ],
             ),
           ),
-          for (final t in studio.currentState!.songs.take(5))
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: SizedBox.square(dimension: 48, child: TrackArtwork(t)),
-              title: Text(t['title']),
-              subtitle: Text(t['artist']),
-              trailing: const Icon(Icons.play_arrow_rounded),
-              onTap: () => studio.currentState?.play(t),
-            ),
-        ],
-        section(
-          directSearch ? 'Search results' : 'Made for you',
-          TextButton.icon(
-            onPressed: busy ? null : () => dig(),
-            icon: const Icon(Icons.travel_explore_rounded, size: 17),
-            label: const Text('Smart dig'),
-          ),
-        ),
         if (status.isNotEmpty) Text(status),
       ],
-      if (page <= 1 && query.isNotEmpty)
+      if (page == 1) libraryHeader(visible),
+      if (page == 1 && query.isNotEmpty)
         TextButton.icon(
           onPressed: () => dig(search.text),
           icon: const Icon(Icons.travel_explore_rounded),
           label: Text('Search online for "${search.text}"'),
         ),
-
       if (page == 1)
         Wrap(
+          spacing: AppSpacing.x2,
+          runSpacing: AppSpacing.x1,
           children: [
             TextButton.icon(
               onPressed: () => task(exportList),
@@ -1638,7 +1670,9 @@ class _HomeState extends State<Home> {
             TextButton.icon(
               onPressed: () => task(() async {
                 final q = await field('Find a cached lyric');
-                if (q == null || q.isEmpty || db == null || !mounted) return;
+                if (q == null || q.isEmpty || db == null || !mounted) {
+                  return;
+                }
                 final hits = db!.db.select(
                   "SELECT track_id FROM lyrics WHERE instr(lower(body),lower(?))>0 LIMIT 40",
                   [q],
@@ -1654,27 +1688,27 @@ class _HomeState extends State<Home> {
               icon: const Icon(Icons.lyrics),
               label: const Text('Find by lyric'),
             ),
+            TextButton.icon(
+              onPressed: busy ? null : () => task(libraryDoctor),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Check local library'),
+            ),
           ],
-        ),
-      if (page == 1)
-        OutlinedButton.icon(
-          onPressed: busy ? null : () => task(libraryDoctor),
-          icon: const Icon(Icons.fact_check_outlined),
-          label: const Text('Check local library'),
         ),
       if (page == 1 && db != null)
         LocalPlaylistPanel(
           store: db!,
           localTracks: localTracks,
-          onPlay: (track) => studio.currentState?.play(track),
-          onFind: (track) => dig([track["artist"], track["title"]].join(" ")),
+          onPlay: playHere,
+          onFind: (track) => dig('${track["artist"]} ${track["title"]}'),
           onImport: busy ? null : () => task(importPlaylist),
           onExport: (name) => task(() => exportPlaylist(name)),
-          onChanged: () => redraw(() {}),
+          onChanged: () => setState(() {}),
         ),
+      if (page == 1) section('Your tracks', const SizedBox.shrink()),
       if (page == 1)
         Wrap(
-          spacing: 8,
+          spacing: AppSpacing.x2,
           children: [
             for (var i = 0; i < 3; i++)
               ChoiceChip(
@@ -1684,8 +1718,22 @@ class _HomeState extends State<Home> {
               ),
           ],
         ),
-      if (page == 1 && visible.isEmpty) const Text('No tracks in this view.'),
+      if (page == 1 && wide && visible.isNotEmpty) listHeader(wide),
+      if (page == 1 && visible.isEmpty)
+        Text(
+          query.isNotEmpty
+              ? 'Nothing in this view matches "${search.text}".'
+              : switch (filter) {
+                  0 => 'No liked songs yet. Tap the heart on any track to keep it here.',
+                  1 => 'No skipped songs. Skips teach your mix what to avoid.',
+                  _ => 'No imported history yet. Use Import history to bring in Spotify or YouTube listening.',
+                },
+          style: AppType.body.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
       if (page == 2) ...[
+        tasteHero(wide),
         panel(
           'Discovery',
           'Adjust variety in the next mix. ${(100 * a.explore).round()}%',
@@ -1748,13 +1796,18 @@ class _HomeState extends State<Home> {
         ]),
         panel(
           'Conductor',
-          'Rules work offline. Ollama sends your command to localhost. Cloud sends only your command to OpenAI.',
+          aiReady
+              ? 'On device understands what you mean and never leaves this PC. Rules match keywords. Cloud sends only your command to OpenAI.'
+              : 'Rules match keywords offline. Download the on-device model in Connections for meaning-based answers. Cloud sends only your command to OpenAI.',
           [
-            for (final model in ['Rules', 'Ollama', 'Cloud'])
+            for (final model in ['Rules', if (aiReady) 'On device', 'Cloud'])
               ChoiceChip(
                 label: Text(model),
                 selected: (db?.get('model') ?? 'Rules') == model,
-                onSelected: (_) => setState(() => db?.put('model', model)),
+                onSelected: (_) => setState(() {
+                  db?.put('model', model);
+                  db?.put('modelChosen', 'true');
+                }),
               ),
           ],
         ),
@@ -1783,93 +1836,11 @@ class _HomeState extends State<Home> {
             [],
           ),
       ],
+      if (page == 6) settingsPage(),
+      if (page == 7) connectionsPage(),
       if (page == 3) ...[
-        TextButton(
-          onPressed: widget.theme,
-          child: const Text('Switch light / dark theme'),
-        ),
-        if (Platform.isAndroid)
-          panel(
-            'Android media',
-            AndroidAudio.instance == null
-                ? 'Android background media controls are unavailable on this build.'
-                : 'Keep playback controls in the notification. Allow compatible car media browsers to list tracks only when you turn on library browsing.',
-            [
-              if (db != null && AndroidAudio.instance != null)
-                FilterChip(
-                  label: const Text('Allow car library browsing'),
-                  selected: db!.get('carLibrary') == 'true',
-                  onSelected: (v) =>
-                      setState(() => db!.put('carLibrary', v.toString())),
-                ),
-            ],
-          ),
-        if (Platform.isWindows)
-          panel(
-            'Windows playback',
-            'Optional shortcuts work while $musicName is running. Ctrl+Alt+Space toggles play. Ctrl+Alt+Left or Right changes tracks.',
-            [
-              OutlinedButton(
-                onPressed: () => desktopAction('hideToTray'),
-                child: const Text('Move to system tray'),
-              ),
-              OutlinedButton(
-                onPressed: () => desktopAction('globalShortcuts'),
-                child: Text(
-                  globalShortcuts
-                      ? 'Disable global shortcuts'
-                      : 'Enable global shortcuts',
-                ),
-              ),
-            ],
-          ),
-        panel(
-          'Personal connections',
-          '${saved.length} credentials saved on this device. Only configure the services you want.',
-          [
-            FilledButton.icon(
-              onPressed: setup,
-              icon: const Icon(Icons.key),
-              label: const Text('API setup'),
-            ),
-            OutlinedButton(
-              onPressed: busy ? null : browser,
-              child: const Text('Import Chrome / Edge SQLite copy'),
-            ),
-            OutlinedButton(
-              onPressed: busy ? null : openStreamingLink,
-              child: const Text('Play a streaming link'),
-            ),
-          ],
-        ),
-        if (db != null)
-          GatewayPanel(
-            db!,
-            () => studio.currentState,
-            onRatingsChanged: () {
-              final refreshed = db!.load();
-              setState(
-                () => a.votes
-                  ..clear()
-                  ..addAll(refreshed.votes),
-              );
-            },
-          ),
-
-        panel(
-          'Local history',
-          '${a.history.length} songs · ${a.votes.length} ratings\nImport Spotify streaming history, YouTube Takeout, Chrome history or artist/title JSON. Files stay on this device.',
-          [
-            FilledButton(
-              onPressed: busy ? null : importFiles,
-              child: const Text('Import JSON'),
-            ),
-            OutlinedButton(
-              onPressed: busy ? null : importListenBrainz,
-              child: const Text('Import from ListenBrainz'),
-            ),
-          ],
-        ),
+        sourcesGrid(wide),
+        groupLabel('Details & privacy'),
         panel(
           'Account clues',
           '${a.sites.isEmpty ? 'No music services found yet.' : a.sites.join(' · ')}\nVisits suggest services you use. They cannot prove registration or its date.',
@@ -1899,20 +1870,6 @@ class _HomeState extends State<Home> {
             [],
           ),
         panel(
-          'Optional API tools',
-          '${profile.isEmpty ? 'Spotify profile unverified' : 'Spotify profile · $profile'}\nUse your own short-lived Spotify access token or YouTube API key. Only sent to the selected provider. Never enter a password or client secret.',
-          [
-            OutlinedButton(
-              onPressed: busy ? null : verify,
-              child: const Text('Check Spotify'),
-            ),
-            OutlinedButton(
-              onPressed: busy ? null : youtube,
-              child: const Text('Search YouTube'),
-            ),
-          ],
-        ),
-        panel(
           'Device storage',
           'Preferences and imported song metadata are stored locally. Web candidates last for this session.',
           [
@@ -1938,6 +1895,9 @@ class _HomeState extends State<Home> {
                         change(() {
                           a = Agent();
                           profile = status = '';
+                          search.clear();
+                          catalogResults.clear();
+                          catalogQuery = catalogStatus = '';
                         });
                       }
                     },

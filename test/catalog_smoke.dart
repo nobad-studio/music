@@ -1,4 +1,4 @@
-import 'package:crate/services.dart';
+import 'package:nobad_music/services.dart';
 
 Future<void> main() async {
   final tracks = await discover('Bonobo');

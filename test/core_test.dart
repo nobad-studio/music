@@ -1,14 +1,14 @@
-import 'package:crate/agent.dart';
-import 'package:crate/store.dart';
-import 'package:crate/evolution.dart';
-import 'package:crate/studio.dart';
-import 'package:crate/lyrics.dart';
-import 'package:crate/tools.dart';
-import 'package:crate/footprint.dart';
-import 'package:crate/musicbrainz.dart';
-import 'package:crate/listenbrainz.dart';
-import 'package:crate/listening_context.dart';
-import 'package:crate/lyric_calibration.dart';
+import 'package:nobad_music/agent.dart';
+import 'package:nobad_music/store.dart';
+import 'package:nobad_music/evolution.dart';
+import 'package:nobad_music/studio.dart';
+import 'package:nobad_music/lyrics.dart';
+import 'package:nobad_music/tools.dart';
+import 'package:nobad_music/footprint.dart';
+import 'package:nobad_music/musicbrainz.dart';
+import 'package:nobad_music/listenbrainz.dart';
+import 'package:nobad_music/listening_context.dart';
+import 'package:nobad_music/lyric_calibration.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:flutter_test/flutter_test.dart';
 

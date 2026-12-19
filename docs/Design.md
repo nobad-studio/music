@@ -1,4 +1,4 @@
-# AURA • design and acceptance plan
+# NOBAD Music: design and acceptance plan
 
 ## Architecture
 

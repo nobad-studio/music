@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:crate/main.dart';
-import 'package:crate/agent.dart';
+import 'package:nobad_music/main.dart';
+import 'package:nobad_music/agent.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,14 +51,14 @@ void main() {
     tester,
   ) async {
     final agent = Agent();
-    await tester.pumpWidget(Crate(agent));
+    await tester.pumpWidget(NobadMusicApp(agent));
     await tester.pumpAndSettle();
     expect(agent.mix(), isEmpty);
-    expect(find.text('Search catalog'), findsOneWidget);
-    expect(find.text('AURA Sessions'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('nav-Studio')));
+    expect(find.text('Find music'), findsOneWidget);
+    expect(find.text('NOBAD Sessions'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('nav-DJ')));
     await tester.pumpAndSettle();
-    expect(find.text('Back to music'), findsOneWidget);
+    expect(find.text('Your DJ'), findsOneWidget);
     expect(find.byTooltip('Play'), findsNothing);
   });
   for (final width in [320.0, 390.0, 768.0, 1100.0, 1280.0]) {
@@ -70,29 +70,51 @@ void main() {
       final a = Agent();
       final track = song('Fixture Artist', 'Fixture Track');
       a.web[id(track)] = track;
-      await tester.pumpWidget(Crate(a));
+      await tester.pumpWidget(NobadMusicApp(a));
       expect(find.text('Made for you'), findsOneWidget);
       await tester.pumpAndSettle();
       final like = find.byTooltip('Like').first;
       await tester.ensureVisible(like);
       await tester.pumpAndSettle();
       await tester.tap(like);
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(a.votes.length, 1);
       for (final (page, label) in [
-        (5, 'Search'),
-
-        (4, 'Studio'),
+        (2, 'Taste & insights'),
+        (3, 'Sources'),
+        (4, 'DJ'),
+        (6, 'Settings'),
+        (7, 'Connections'),
         (1, 'Your Library'),
       ]) {
-        await tester.tap(
-          width >= 720
-              ? find.byKey(ValueKey('nav-$label'))
-              : find.byKey(ValueKey('music-nav-$page')),
-        );
+        if (width >= 600) {
+          await tester.tap(find.byKey(ValueKey('nav-$label')));
+        } else if (page == 2 || page == 3 || page >= 6) {
+          await tester.tap(find.byTooltip('More'));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.text(switch (page) {
+              2 => 'Taste & insights',
+              3 => 'Sources',
+              6 => 'Settings',
+              _ => 'Connections',
+            }).last,
+          );
+        } else {
+          await tester.tap(
+            find.byKey(ValueKey('music-nav-${page == 0 ? '0' : page}')),
+          );
+        }
         await tester.pumpAndSettle();
-        if (label == 'Studio') {
-          expect(find.text('Back to music'), findsOneWidget);
+        if (label == 'DJ') {
+          expect(find.text('Your DJ'), findsOneWidget);
+        }
+        if (label == 'Settings') {
+          expect(find.text('Appearance & accessibility'), findsOneWidget);
+        }
+        if (label == 'Connections') {
+          expect(find.text('Connect Spotify'), findsOneWidget);
+          expect(find.text('YouTube Data API key'), findsOneWidget);
         }
       }
       await tester.tap(find.byTooltip('Undo rating').first);

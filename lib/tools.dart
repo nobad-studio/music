@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'agent.dart';
+import 'brain.dart';
 import 'store.dart';
 import 'studio.dart';
 import 'vault.dart';
@@ -81,6 +82,25 @@ Future<Data> routeCommand(String text, String model) async {
             ),
             '',
           ),
+    });
+  }
+  if (model == 'On device') {
+    final brain = Brain.instance;
+    final (tool, _) = await brain.intent(text);
+    final mode = modes.where((m) => normalized.contains(clean(m))).firstOrNull;
+    return validateTool({
+      'tool': tool,
+      'query': tool == 'plan_set'
+          ? mode ?? await brain.closest(text, modes)
+          : text
+                .replaceFirst(
+                  RegExp(
+                    r'^(please\s+)?(can you\s+)?(heard|save|add|similar to|songs like|more like|similar|search for|search|play me|play|find me|find|put on|show me|show)\s+',
+                    caseSensitive: false,
+                  ),
+                  '',
+                )
+                .trim(),
     });
   }
   final cloud = model == 'Cloud';
